@@ -60,7 +60,8 @@ public final class Hud {
     }
 
     private static void text(DrawContext ctx, MinecraftClient mc, String s, int x, int y) {
-        ctx.drawTextWithShadow(mc.textRenderer, s, x, y, 0xFFFFFFFF);
+        if (Config.hudBackground) ctx.fill(x - 2, y - 1, x + mc.textRenderer.getWidth(s) + 2, y + 9, 0x90100820);
+        ctx.drawTextWithShadow(mc.textRenderer, s, x, y, Config.COLORS[Config.textColor]);
     }
 
     private static void draw(DrawContext ctx, MinecraftClient mc, String name, int x, int y) {

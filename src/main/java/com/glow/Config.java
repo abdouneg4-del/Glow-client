@@ -20,7 +20,11 @@ public final class Config {
     public static final String[] THEMES = {"Purple", "Blue", "Gold", "Red"};
     private static final int[] ACCENTS = {0xFF8B2CF5, 0xFF2C7BF5, 0xFFC99400, 0xFFE0355F};
     public static int theme;
-    public static boolean dim = true;
+    public static boolean dim = true, hudBackground;
+    public static int zoom = 4;
+    public static int textColor;
+    public static final int[] COLORS = {0xFFFFFFFF, 0xFFC78BFF, 0xFF7DF9FF, 0xFFFFD54A};
+    public static final String[] COLOR_NAMES = {"White", "Purple", "Cyan", "Gold"};
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("glowclient.properties");
 
     static {
@@ -61,6 +65,9 @@ public final class Config {
             });
             theme = Math.floorMod(Integer.parseInt(p.getProperty("theme", "0")), THEMES.length);
             dim = Boolean.parseBoolean(p.getProperty("dim", "true"));
+            hudBackground = Boolean.parseBoolean(p.getProperty("hudBackground", "false"));
+            zoom = Math.max(2, Math.min(8, Integer.parseInt(p.getProperty("zoom", "4"))));
+            textColor = Math.floorMod(Integer.parseInt(p.getProperty("textColor", "0")), COLORS.length);
             for (int i = 0; p.containsKey("waypoint." + i); i++) WAYPOINTS.add(p.getProperty("waypoint." + i));
         } catch (IOException | NumberFormatException e) {
             System.err.println("Glow Client could not load settings: " + e);
@@ -76,6 +83,9 @@ public final class Config {
         });
         p.setProperty("theme", "" + theme);
         p.setProperty("dim", "" + dim);
+        p.setProperty("hudBackground", "" + hudBackground);
+        p.setProperty("zoom", "" + zoom);
+        p.setProperty("textColor", "" + textColor);
         for (int i = 0; i < WAYPOINTS.size(); i++) p.setProperty("waypoint." + i, WAYPOINTS.get(i));
         try (Writer w = Files.newBufferedWriter(FILE)) {
             p.store(w, "Glow Client");

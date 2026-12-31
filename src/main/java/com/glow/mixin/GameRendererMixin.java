@@ -12,6 +12,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public class GameRendererMixin {
     @Inject(method = "getFov", at = @At("RETURN"), cancellable = true)
     private void glow$zoom(Camera camera, float tickDelta, boolean changingFov, CallbackInfoReturnable<Double> cir) {
-        if (changingFov && GlowClient.zooming()) cir.setReturnValue(cir.getReturnValue() / 4.0);
+        if (changingFov && GlowClient.zooming()) cir.setReturnValue(cir.getReturnValue() / com.glow.Config.zoom);
     }
 }
