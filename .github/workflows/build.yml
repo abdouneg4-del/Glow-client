@@ -26,3 +26,28 @@ jobs:
         with:
           name: glow-client-${{ matrix.mc }}
           path: build/libs/glow-client-${{ matrix.mc }}.jar
+  launcher:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install pyinstaller
+      - run: pyinstaller --onefile --windowed --name GlowLauncher launcher/glow_launcher.py
+      - uses: actions/upload-artifact@v4
+        with: { name: glow-launcher, path: dist/GlowLauncher.exe }
+  release:
+    needs: [build, launcher]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: out, merge-multiple: true }
+      - name: Publish downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --target "$GITHUB_SHA" --title "Glow Client" --notes "Glow Launcher and Glow Client mods"
+          gh release upload latest out/* --clobber
