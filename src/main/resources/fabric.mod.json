@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "glowclient",
+  "version": "1.0.0",
+  "name": "Glow Client",
+  "description": "HUD, zoom, fullbright and toggle sprint.",
+  "environment": "client",
+  "entrypoints": { "client": ["com.glow.GlowClient"] },
+  "mixins": ["glowclient.mixins.json"],
+  "depends": { "minecraft": "1.21.1", "fabricloader": ">=0.16.0", "fabric-api": "*", "java": ">=21" }
+}
