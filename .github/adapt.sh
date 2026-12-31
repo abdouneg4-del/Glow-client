@@ -1,9 +1,17 @@
 #!/bin/bash
 # Adjusts the source for the Minecraft version in $1
 set -e
+sed -i "s/@MC@/$1/" src/main/resources/fabric.mod.json
+case $1 in
+  1.20|1.20.[1-4])
+    # these versions run on Java 17
+    sed -i 's/options.release = 21/options.release = 17/' build.gradle
+    sed -i 's/JAVA_21/JAVA_17/' src/main/resources/glowclient.mixins.json
+    sed -i 's/">=21"/">=17"/' src/main/resources/fabric.mod.json ;;
+esac
+case $1 in 1.20*) exit 0 ;; esac
 patch=${1#1.21}; patch=${patch#.}; patch=${patch:-0}
 src=src/main/java/com/glow
-sed -i "s/@MC@/$1/" src/main/resources/fabric.mod.json
 if [ "$patch" -ge 2 ]; then
   sed -i 's/CallbackInfoReturnable<Double>/CallbackInfoReturnable<Float>/; s|/ 4.0)|/ 4.0f)|' $src/mixin/GameRendererMixin.java
 fi
