@@ -34,6 +34,9 @@ public class GlowClient implements ClientModInitializer {
 
     private void tick(MinecraftClient mc) {
         while (menuKey.wasPressed()) mc.setScreen(new MenuScreen());
+        if (mc.currentScreen != null && mc.currentScreen.getClass() == net.minecraft.client.gui.screen.TitleScreen.class) {
+            mc.setScreen(new GlowTitleScreen());
+        }
         if (mc.player == null) return;
 
         if (Config.on("Toggle Sprint")) {
