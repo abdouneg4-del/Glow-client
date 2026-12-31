@@ -1,13 +1,13 @@
-plugins { id 'fabric-loom' version '1.7-SNAPSHOT' }
+plugins { id 'fabric-loom' version '1.14-SNAPSHOT' }
 
-version = '1.0.0'
+version = "${mc}"
 group = 'com.glow'
 
 dependencies {
-    minecraft 'com.mojang:minecraft:1.21.1'
-    mappings 'net.fabricmc:yarn:1.21.1+build.3:v2'
-    modImplementation 'net.fabricmc:fabric-loader:0.16.5'
-    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.105.0+1.21.1'
+    minecraft "com.mojang:minecraft:${mc}"
+    mappings "net.fabricmc:yarn:${yarn}:v2"
+    modImplementation "net.fabricmc:fabric-loader:${loader}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${api}"
 }
 
 tasks.withType(JavaCompile).configureEach { options.release = 21 }
