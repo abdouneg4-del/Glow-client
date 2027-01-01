@@ -33,7 +33,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install pyinstaller minecraft-launcher-lib==8.0
-      - run: pyinstaller --onefile --windowed --collect-all minecraft_launcher_lib --name GlowLauncher launcher/glow_launcher.py
+      - run: pyinstaller --onefile --windowed --collect-all minecraft_launcher_lib --add-data "launcher/assets;assets" --name GlowLauncher launcher/glow_launcher.py
       - uses: actions/upload-artifact@v4
         with: { name: glow-launcher, path: dist/GlowLauncher.exe }
   release:

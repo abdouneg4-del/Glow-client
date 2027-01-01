@@ -1,7 +1,7 @@
 """Glow Launcher. INSTALL adds a profile to the official Minecraft launcher.
 PLAY starts the game itself after a Microsoft sign-in, which needs a Client ID
 that Microsoft has approved for Minecraft."""
-import json, os, random, subprocess, threading, queue, urllib.request, webbrowser
+import json, os, sys, subprocess, threading, queue, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from datetime import datetime, timezone
 from pathlib import Path
@@ -146,75 +146,158 @@ def play(version, account, status):
     subprocess.Popen(mll.command.get_minecraft_command(name, root, options), cwd=game_dir)
 
 
+def asset(name):
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    return str(base / "assets" / name)
+
+
+def sc(*values):
+    """Reference picture coordinates (1672 wide) to window coordinates."""
+    return [v * 1100 / 1672 for v in values]
+
+
 class App:
+    NAV = ["Home", "Mods", "Settings", "Profiles", "Waypoints", "Store", "Quit"]
+
     def __init__(self, win):
         self.win, self.jobs, self.cfg, self.account = win, queue.Queue(), load_config(), None
-        win.title("Glow Launcher")
-        win.geometry("720x440")
+        self.working, self.spots, self.screen = False, [], "login"
+        win.title("Glow Client")
+        win.geometry("1100x619")
         win.resizable(False, False)
-        c = self.canvas = tk.Canvas(win, width=720, height=440, highlightthickness=0, bg=BG)
+        self.art = {n: tk.PhotoImage(file=asset(n + ".png")) for n in ("home", "login")}
+        c = self.canvas = tk.Canvas(win, width=1100, height=619, highlightthickness=0, bg=BG)
         c.pack()
-        for y in range(440):  # night sky gradient
-            k = y / 439
-            c.create_line(0, y, 720, y, fill="#%02x%02x%02x" % (int(7 + 52 * k), int(4 + 16 * k), int(26 + 86 * k)))
-        rng = random.Random(7)
-        for _ in range(110):
-            x, y = rng.randrange(720), rng.randrange(400)
-            c.create_rectangle(x, y, x + 2, y + 2, fill=rng.choice(["#ffffff", "#c9a6ff", "#7a62a8"]), width=0)
-        c.create_oval(40, 34, 96, 90, fill="#c184ff", width=0)
-        c.create_oval(58, 26, 114, 82, fill="#0c0622", width=0)
-        c.create_text(126, 50, text="GLOW", anchor="w", fill="#c06bff", font=("Segoe UI", 28, "bold"))
-        c.create_text(126, 86, text="CLIENT LAUNCHER", anchor="w", fill=FG, font=("Segoe UI", 12, "bold"))
-
-        self.panel(40, 125, 340, 405)
-        self.text(60, 148, "Version")
-        self.box = ttk.Combobox(win, values=VERSIONS, state="readonly", width=16)
-        last = self.cfg.get("version")
-        self.box.set(last if last in VERSIONS else "1.21.1")
-        c.create_window(60, 165, window=self.box, anchor="nw")
-        self.install_button = self.button(190, 225, "INSTALL", self.start_install)
-        self.text(60, 252, "Uses the official Minecraft launcher")
-        self.play_button = self.button(190, 325, "PLAY", self.start_play)
-        self.text(60, 352, "Starts the game here (sign in first)")
-
-        self.panel(380, 125, 680, 405)
-        self.text(400, 148, "Microsoft Client ID (approved)")
-        self.client_id = tk.Entry(win, width=34, bg=BG, fg=FG, insertbackground=FG, relief="flat")
-        self.client_id.insert(0, self.cfg.get("client_id", ""))
-        c.create_window(400, 166, window=self.client_id, anchor="nw", width=260, height=26)
-        self.login_button = self.button(530, 225, "SIGN IN", self.start_login)
-        self.account_text = self.text(400, 265, "Not signed in")
-        self.status = c.create_text(400, 300, text="Ready", anchor="nw", width=260, fill=FG, font=("Segoe UI", 10))
+        c.bind("<Button-1>", self.click)
+        c.bind("<Motion>", lambda e: c.configure(cursor="hand2" if self.spot(e) else ""))
+        self.show("login")
+        if self.cfg.get("refresh_token") and self.cfg.get("client_id"):
+            self.run(self.refresh)
         self.poll()
 
-    def panel(self, x1, y1, x2, y2):
-        self.canvas.create_rectangle(x1, y1, x2, y2, fill=CARD, outline="#5a3a90", width=2)
+    # ---- screens
+    def add(self, box, action):
+        self.spots.append((sc(*box), action))
 
-    def text(self, x, y, value):
-        return self.canvas.create_text(x, y, text=value, anchor="w", fill=DIM, font=("Segoe UI", 9))
+    def spot(self, e):
+        for (x1, y1, x2, y2), action in reversed(self.spots):
+            if x1 <= e.x <= x2 and y1 <= e.y <= y2:
+                return action
+        return None
 
-    def button(self, x, y, value, command):
-        b = tk.Button(self.win, text=value, command=command, bg=ACCENT, fg="white", activebackground="#a855f7",
-                      activeforeground="white", font=("Segoe UI", 12, "bold"), width=22, relief="flat", cursor="hand2")
-        self.canvas.create_window(x, y, window=b)
-        return b
+    def click(self, e):
+        action = self.spot(e)
+        if action:
+            action()
+
+    def show(self, screen):
+        c = self.canvas
+        c.delete("all")
+        self.spots, self.screen = [], screen
+        c.create_image(0, 0, image=self.art["login" if screen == "login" else "home"], anchor="nw")
+        if screen == "login":
+            self.add((599, 518, 1167, 598), lambda: self.show("home"))
+            self.add((600, 621, 1166, 697), self.login)
+            self.add((689, 719, 1076, 784), self.login)
+            for i, name in enumerate(["Home", "Mods", "Settings", "Profiles", "Waypoints", "Quit"]):
+                self.add((31, 130 + i * 62, 263, 190 + i * 62), lambda n=name: self.go(n))
+            self.add((1540, 38, 1580, 78), lambda: self.say("This window has a fixed size."))
+            self.add((1480, 38, 1520, 78), self.win.iconify)
+            self.add((1598, 38, 1640, 78), self.win.destroy)
+            self.status_at = sc(883, 855)
+        else:
+            c.create_text(*sc(1372, 66), text=self.account["name"] if self.account else "Guest",
+                          anchor="w", fill="white", font=("Segoe UI", 9, "bold"))
+            for i, name in enumerate(self.NAV):
+                self.add((20, 128 + i * 63, 224, 190 + i * 63), lambda n=name: self.go(n))
+            self.add((1598, 28, 1648, 80), self.win.destroy)
+            self.add((1528, 28, 1582, 80), lambda: self.say("No new messages."))
+            self.add((1280, 20, 1510, 88), lambda: self.show("login"))
+            if screen == "home":
+                self.add((770, 358, 1127, 421), self.launch)
+                self.add((409, 28, 583, 79), self.launch)
+                self.add((1082, 868, 1229, 908), lambda: self.go("Mods"))
+                self.add((253, 520, 707, 735), lambda: self.say("Glow Client v1.0.0 is out."))
+                self.add((738, 466, 1250, 752), lambda: self.say("Cosmetics are coming soon."))
+                self.add((253, 766, 713, 918), lambda: self.say("No Discord server linked yet."))
+                for i in range(6):
+                    self.add((616 + i * 105, 20, 697 + i * 105, 85), lambda: self.say("Coming soon."))
+                self.status_at = sc(946, 435)
+            else:
+                self.page(screen)
+                self.status_at = sc(946, 880)
+        self.status = c.create_text(*self.status_at, text="", fill="white", width=560,
+                                    font=("Segoe UI", 9, "bold"), justify="center")
+
+    def go(self, name):
+        if name == "Quit":
+            self.win.destroy()
+        else:
+            self.show(name.lower() if name != "Home" else "home")
+
+    def page(self, name):
+        """A panel over the home picture for the side menu pages."""
+        c = self.canvas
+        c.create_rectangle(*sc(240, 111, 1652, 916), fill="#140c24", outline="#5a3a90", width=2)
+        c.create_text(*sc(285, 165), text=name.title(), anchor="w", fill="white", font=("Segoe UI", 20, "bold"))
+
+        def line(y, value):
+            c.create_text(*sc(285, y), text=value, anchor="nw", fill=FG, font=("Segoe UI", 11), width=860)
+
+        def button(y, value, action):
+            c.create_rectangle(*sc(285, y, 700, y + 62), fill=ACCENT, outline="#c184ff", width=2)
+            c.create_text(*sc(492, y + 31), text=value, fill="white", font=("Segoe UI", 11, "bold"))
+            self.add((285, y, 700, y + 62), action)
+
+        if name == "mods":
+            line(225, "Installed with every version:\n\nGlow Client\nFabric API\nSodium\nLithium\n"
+                      "FerriteCore\nImmediatelyFast\nEntity Culling\n\nPress Right Shift in game for Glow mods.")
+        elif name == "settings":
+            line(225, "Microsoft Client ID (approved by Microsoft for Minecraft)")
+            entry = tk.Entry(self.win, bg=BG, fg=FG, insertbackground=FG, relief="flat")
+            entry.insert(0, self.cfg.get("client_id", ""))
+            c.create_window(*sc(285, 275), window=entry, anchor="nw", width=380, height=28)
+
+            def keep():
+                self.cfg["client_id"] = entry.get().strip()
+                save_config(self.cfg)
+                self.say("Saved.")
+            button(340, "SAVE", keep)
+        elif name == "profiles":
+            line(225, "Minecraft version")
+            box = ttk.Combobox(self.win, values=VERSIONS, state="readonly")
+            box.set(self.version())
+            box.bind("<<ComboboxSelected>>", lambda e: (self.cfg.update(version=box.get()), save_config(self.cfg)))
+            c.create_window(*sc(285, 275), window=box, anchor="nw", width=180)
+            button(350, "INSTALL", self.install)
+            line(430, "INSTALL adds this version to the official Minecraft launcher.")
+        elif name == "waypoints":
+            line(225, "Waypoints are saved in game.\nPress Right Shift and open the Waypoints tab.")
+        else:
+            line(225, "The store is coming soon.")
+
+    # ---- actions
+    def version(self):
+        v = self.cfg.get("version")
+        return v if v in VERSIONS else "1.21.1"
 
     def say(self, value):
-        self.jobs.put(lambda: self.canvas.itemconfigure(self.status, text=value))
-
-    def busy(self, on):
-        for b in (self.install_button, self.play_button, self.login_button):
-            b.configure(state="disabled" if on else "normal")
+        def update():
+            self.canvas.itemconfigure(self.status, text=value)
+        self.jobs.put(update)
 
     def run(self, work):
-        self.busy(True)
+        if self.working:
+            self.say("Please wait, still working...")
+            return
+        self.working = True
 
         def task():
             try:
                 work()
             except Exception as e:
                 self.say(f"Error: {e}")
-            self.jobs.put(lambda: self.busy(False))
+            self.working = False
         threading.Thread(target=task, daemon=True).start()
 
     def poll(self):
@@ -222,12 +305,7 @@ class App:
             self.jobs.get()()
         self.win.after(100, self.poll)
 
-    def version(self):
-        self.cfg["version"] = self.box.get()
-        save_config(self.cfg)
-        return self.cfg["version"]
-
-    def start_install(self):
+    def install(self):
         version = self.version()
 
         def work():
@@ -239,29 +317,31 @@ class App:
         self.account = account
         self.cfg["refresh_token"] = account["refresh_token"]
         save_config(self.cfg)
-        self.jobs.put(lambda: self.canvas.itemconfigure(self.account_text, text="Signed in as " + account["name"]))
-        self.say("Ready")
+        self.jobs.put(lambda: self.show("home"))
+        self.say("Signed in as " + account["name"])
 
-    def start_login(self):
-        client_id = self.client_id.get().strip()
+    def refresh(self):
+        from minecraft_launcher_lib import microsoft_account as ms
+        self.signed_in(ms.complete_refresh(self.cfg["client_id"], None, REDIRECT, self.cfg["refresh_token"]))
+
+    def login(self):
+        client_id = self.cfg.get("client_id")
         if not client_id:
-            self.say("Paste your Client ID first. Without one, use INSTALL.")
+            self.show("settings")
+            self.say("Paste your approved Client ID first.")
             return
-        self.cfg["client_id"] = client_id
-        save_config(self.cfg)
         self.say("Finish signing in in your browser...")
         self.run(lambda: self.signed_in(browser_login(client_id)))
 
-    def start_play(self):
-        if not self.account and not self.cfg.get("refresh_token"):
-            self.say("Sign in first. No approved Client ID yet? Use INSTALL.")
+    def launch(self):
+        if not self.account:
+            # guests can't start the game themselves: set up the official launcher instead
+            self.install()
             return
         version = self.version()
 
         def work():
-            from minecraft_launcher_lib import microsoft_account as ms
-            # refresh every time, because access tokens expire
-            self.signed_in(ms.complete_refresh(self.cfg["client_id"], None, REDIRECT, self.cfg["refresh_token"]))
+            self.refresh()
             play(version, self.account, self.say)
             self.say("Minecraft is starting.")
         self.run(work)
