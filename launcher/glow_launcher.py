@@ -15,6 +15,13 @@ GLOW = "https://github.com/abdouneg4-del/Glow-client/releases/download/latest/gl
 MODS = {"fabric-api": "fabric-api*", "sodium": "sodium-fabric*", "lithium": "lithium-fabric*",
         "ferrite-core": "ferritecore*", "immediatelyfast": "ImmediatelyFast*",
         "entityculling": "entityculling*"}
+SERVERS = [("Hypixel", "mc.hypixel.net"), ("DonutSMP", "donutsmp.net"), ("MCC Island", "play.mccisland.net"),
+           ("CubeCraft", "play.cubecraft.net"), ("Wynncraft", "play.wynncraft.com"), ("Minehut", "mc.minehut.com"),
+           ("ManaCube", "play.manacube.com"), ("Complex Gaming", "hub.mc-complex.com"),
+           ("Minemen Club", "minemen.club"), ("2b2t", "2b2t.org"), ("Minescape", "minescape.me"),
+           ("PirateCraft", "mc.piratemc.com"), ("WesterosCraft", "mc.westeroscraft.com"),
+           ("OPLegends", "play.oplegends.com"), ("Minewind", "server.minewind.com"),
+           ("The Mining Dead", "hub.miningdead.com")]
 BG, FG, ACCENT = "#120b22", "#e9ddff", "#8b2cf5"
 CARD, DIM = "#1f1438", "#9c88c4"
 REDIRECT = "http://localhost:8765/callback"
@@ -51,8 +58,27 @@ def install_mod(project, pattern, version, mods):
     return True
 
 
+def add_servers(game_dir):
+    """Fill the multiplayer list (uncompressed NBT). An existing list is left alone."""
+    path = game_dir / "servers.dat"
+    if path.exists():
+        return
+
+    def text(value):
+        raw = value.encode("utf-8")
+        return len(raw).to_bytes(2, "big") + raw
+
+    def string_tag(name, value):
+        return b"\x08" + text(name) + text(value)
+
+    entries = b"".join(string_tag("name", n) + string_tag("ip", ip) + b"\x00" for n, ip in SERVERS)
+    save(path, b"\x0a\x00\x00\x09" + text("servers") + b"\x0a" + len(SERVERS).to_bytes(4, "big")
+         + entries + b"\x00")
+
+
 def download_content(game_dir, version, status):
     """Put Glow Client, Fabric API and the performance mods in game_dir/mods."""
+    add_servers(game_dir)
     status("Downloading Glow Client")
     mods = game_dir / "mods"
     save(mods / f"glow-client-{version}.jar", get(GLOW.format(version)))
@@ -157,7 +183,7 @@ def sc(*values):
 
 
 class App:
-    NAV = ["Home", "Mods", "Settings", "Profiles", "Waypoints", "Store", "Quit"]
+    NAV = ["Home", "Mods", "Settings", "Profiles", "Servers", "Store", "Quit"]
 
     def __init__(self, win):
         self.win, self.jobs, self.cfg, self.account = win, queue.Queue(), load_config(), None
@@ -199,7 +225,7 @@ class App:
             self.add((599, 518, 1167, 598), lambda: self.show("home"))
             self.add((600, 621, 1166, 697), self.login)
             self.add((689, 719, 1076, 784), self.login)
-            for i, name in enumerate(["Home", "Mods", "Settings", "Profiles", "Waypoints", "Quit"]):
+            for i, name in enumerate(["Home", "Mods", "Settings", "Profiles", "Servers", "Quit"]):
                 self.add((31, 130 + i * 62, 263, 190 + i * 62), lambda n=name: self.go(n))
             self.add((1540, 38, 1580, 78), lambda: self.say("This window has a fixed size."))
             self.add((1480, 38, 1520, 78), self.win.iconify)
@@ -271,12 +297,23 @@ class App:
             c.create_window(*sc(285, 275), window=box, anchor="nw", width=180)
             button(350, "INSTALL", self.install)
             line(430, "INSTALL adds this version to the official Minecraft launcher.")
-        elif name == "waypoints":
-            line(225, "Waypoints are saved in game.\nPress Right Shift and open the Waypoints tab.")
+        elif name == "servers":
+            line(205, "Click a server to copy its address. Installing Glow also adds them in Multiplayer.")
+            for i, (title, ip) in enumerate(SERVERS):
+                x, y = 285 + (i % 2) * 665, 255 + (i // 2) * 72
+                c.create_rectangle(*sc(x, y, x + 645, y + 62), fill=CARD, outline="#5a3a90")
+                c.create_text(*sc(x + 20, y + 31), text=title, anchor="w", fill="white", font=("Segoe UI", 10, "bold"))
+                c.create_text(*sc(x + 625, y + 31), text=ip, anchor="e", fill=DIM, font=("Segoe UI", 9))
+                self.add((x, y, x + 645, y + 62), lambda ip=ip: self.copy(ip))
         else:
             line(225, "The store is coming soon.")
 
     # ---- actions
+    def copy(self, ip):
+        self.win.clipboard_clear()
+        self.win.clipboard_append(ip)
+        self.say("Copied " + ip)
+
     def version(self):
         v = self.cfg.get("version")
         return v if v in VERSIONS else "1.21.1"
