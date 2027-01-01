@@ -18,21 +18,4 @@ jobs:
           cd probe && gradle -q cp -Pmc=$MC -Papi="$api"
           CP=$(paste -sd: cp.txt)
           p() { c=$1; r=$2; echo "=== $c"; javap -p -cp "$CP" "net.minecraft.$c" 2>&1 | grep -E "$r" | grep -v lambda | sed 's/net\.minecraft\.//g' || true; }
-          echo "API $api"
-          p client.Minecraft " (screen|gui|level|player|options|font|mouseHandler)[;]| setScreen| (get)?[Ss]creen\(|getFps|getWindow| stop\("
-          p client.gui.Gui "Screen|screen\(|hud|Hud"
-          p client.gui.Hud "Hidden|hidden"
-          p client.Options "hideGui|maxFps|framerateLimit|renderDistance\(|keyUp|keyShift"
-          p client.Camera "[Ff]ov"
-          p client.MouseHandler "Pressed\(|xpos\(|ypos\("
-          p client.gui.screens.Screen "shouldCloseOnEsc|onClose|void removed|void init\(|isPauseScreen|extractBackground\(|extractRenderState\(| int (width|height)|Minecraft minecraft|Font font"
-          p client.gui.GuiGraphicsExtractor "void (fill|fillGradient|text|centeredText|item)\(|gui(Width|Height)"
-          p world.entity.player.Player "getItemBySlot|getActiveEffects|hasEffect|addEffect|removeEffect"
-          p world.entity.LivingEntity "getItemBySlot|getActiveEffects|boolean hasEffect|addEffect\(|removeEffect\("
-          p world.entity.Entity "getBlock[XYZ]\(|getYRot\("
-          p world.item.ItemStack "isEmpty|isDamageableItem|getMaxDamage|getDamageValue"
-          p world.item.Items " (CLOCK|STONE_BUTTON|FILLED_MAP|OAK_SIGN|DIAMOND_CHESTPLATE);"
-          p world.level.Level "dimension\("
-          echo "=== InputConstants"; javap -cp "$CP" -constants com.mojang.blaze3d.platform.InputConstants | grep -E "KEY_(RSHIFT|C|RIGHT_SHIFT)\b" || true
-          echo "=== Hud"; javap -cp "$CP" net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
-          echo "=== Keys"; javap -cp "$CP" net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper | grep register
+          for c in client.gui.GuiGraphicsExtractor client.MouseHandler client.gui.screens.Screen client.gui.components.events.ContainerEventHandler client.gui.components.Renderable; do echo "=== $c"; javap -cp "$CP" net.minecraft.$c | grep -iE "mouse|delta|pressed|partial|extractRenderState|addRenderableWidget" | sed 's/net\.minecraft\.//g' || true; done
