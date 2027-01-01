@@ -1,0 +1,9 @@
+plugins { id 'net.fabricmc.fabric-loom' version '1.20.1' }
+dependencies {
+    minecraft "com.mojang:minecraft:${mc}"
+    implementation "net.fabricmc:fabric-loader:0.20.1"
+    implementation "net.fabricmc.fabric-api:fabric-api:${api}"
+}
+tasks.register('cp') {
+    doLast { file('cp.txt').text = sourceSets.main.compileClasspath.files.join('\n') }
+}
