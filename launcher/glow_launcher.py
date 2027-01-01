@@ -183,7 +183,7 @@ def sc(*values):
 
 
 class App:
-    NAV = ["Home", "Mods", "Settings", "Profiles", "Servers", "Store", "Quit"]
+    NAV = ["Home", "Mods", "Settings", "Profiles", "Servers", "Store", "Versions", "Quit"]
 
     def __init__(self, win):
         self.win, self.jobs, self.cfg, self.account = win, queue.Queue(), load_config(), None
@@ -191,7 +191,9 @@ class App:
         win.title("Glow Client")
         win.geometry("1100x619")
         win.resizable(False, False)
-        self.art = {n: tk.PhotoImage(file=asset(n + ".png")) for n in ("home", "login")}
+        self.art = {n: tk.PhotoImage(file=asset(n + ".png")) for n in ("home", "login", "versions")}
+        self.thumbs = [tk.PhotoImage(file=asset(f"thumb{i}.png")) for i in range(5)]
+        self.dates, self.page_no, self.query = {}, 0, ""
         c = self.canvas = tk.Canvas(win, width=1100, height=619, highlightthickness=0, bg=BG)
         c.pack()
         c.bind("<Button-1>", self.click)
@@ -199,6 +201,7 @@ class App:
         self.show("login")
         if self.cfg.get("refresh_token") and self.cfg.get("client_id"):
             self.run(self.refresh)
+        threading.Thread(target=self.fetch_dates, daemon=True).start()
         self.poll()
 
     # ---- screens
@@ -220,7 +223,7 @@ class App:
         c = self.canvas
         c.delete("all")
         self.spots, self.screen = [], screen
-        c.create_image(0, 0, image=self.art["login" if screen == "login" else "home"], anchor="nw")
+        c.create_image(0, 0, image=self.art[screen if screen in ("login", "versions") else "home"], anchor="nw")
         if screen == "login":
             self.add((599, 518, 1167, 598), lambda: self.show("home"))
             self.add((600, 621, 1166, 697), self.login)
@@ -249,11 +252,93 @@ class App:
                 for i in range(6):
                     self.add((616 + i * 105, 20, 697 + i * 105, 85), lambda: self.say("Coming soon."))
                 self.status_at = sc(946, 435)
+            elif screen == "versions":
+                self.versions_page()
+                self.status_at = sc(946, 440)
             else:
                 self.page(screen)
                 self.status_at = sc(946, 880)
         self.status = c.create_text(*self.status_at, text="", fill="white", width=560,
                                     font=("Segoe UI", 9, "bold"), justify="center")
+
+    def fetch_dates(self):
+        try:
+            data = json.loads(get("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"))
+            dates = {v["id"]: datetime.fromisoformat(v["releaseTime"]).strftime("%b %d, %Y").replace(" 0", " ")
+                     for v in data["versions"]}
+        except Exception:
+            return  # dates are only decoration
+
+        def done():
+            self.dates = dates
+            if self.screen == "versions":
+                self.rows()
+        self.jobs.put(done)
+
+    def versions_page(self):
+        c = self.canvas
+        for i in range(5):
+            if i:
+                x = [241, 422, 571, 736, 888][i]
+                self.add((x, 390, x + 150, 442), lambda: self.say("Only Glow (modded) releases for now."))
+        entry = tk.Entry(self.win, bg="#140c2c", fg=FG, insertbackground=FG, relief="flat", highlightthickness=0)
+        entry.insert(0, self.query)
+        c.create_window(*sc(1372, 402), window=entry, anchor="nw", width=170, height=22)
+
+        def search(_):
+            self.query, self.page_no = entry.get().strip(), 0
+            self.rows()
+        entry.bind("<KeyRelease>", search)
+        self.add((1366, 842, 1620, 895), lambda: self.say("Versions older than 1.20 are not ready yet."))
+        self.rows()
+
+    def rows(self):
+        c = self.canvas
+        c.delete("row")
+        self.spots = [s for s in self.spots if not getattr(s[1], "row", False)]
+        found = [v for v in VERSIONS if self.query in v]
+        pages = max(1, (len(found) + 5) // 6)
+        self.page_no %= pages
+
+        def hot(box, action):
+            action.row = True
+            self.add(box, action)
+
+        for i, v in enumerate(found[self.page_no * 6:self.page_no * 6 + 6]):
+            x, y = 238 + (i % 2) * 710, 466 + (i // 2) * 120
+            chosen = v == self.version()
+            c.create_rectangle(*sc(x, y, x + 694, y + 105), fill="#150d2e", width=2,
+                               outline="#a855f7" if chosen else "#33215c", tags="row")
+            c.create_image(*sc(x + 5, y + 5), image=self.thumbs[VERSIONS.index(v) % 5], anchor="nw", tags="row")
+            latest = "   Latest" if v == VERSIONS[0] else ""
+            c.create_text(*sc(x + 205, y + 38), text=v + latest, anchor="w", fill="white",
+                          font=("Segoe UI", 13, "bold"), tags="row")
+            sub_line = "Released: " + self.dates[v] if v in self.dates else "Fabric + Glow Client"
+            c.create_text(*sc(x + 205, y + 74), text=sub_line, anchor="w", fill=DIM, font=("Segoe UI", 9), tags="row")
+            c.create_rectangle(*sc(x + 545, y + 27, x + 670, y + 78), fill="#33147a", outline="#a855f7",
+                               width=2, tags="row")
+            c.create_text(*sc(x + 607, y + 52), text="Install", fill="white", font=("Segoe UI", 10, "bold"), tags="row")
+
+            def choose(v=v):
+                self.cfg["version"] = v
+                save_config(self.cfg)
+                self.rows()
+
+            def get_it(v=v):
+                choose(v)
+                self.install()
+            hot((x, y, x + 694, y + 105), choose)
+            hot((x + 545, y + 27, x + 670, y + 78), get_it)
+
+        def turn(step):
+            def action():
+                self.page_no += step
+                self.rows()
+            return action
+        c.create_text(*sc(1100, 868), text=f"<     {self.page_no + 1} / {pages}     >", fill="white",
+                      font=("Segoe UI", 12, "bold"), tags="row")
+        hot((990, 845, 1060, 892), turn(-1))
+        hot((1140, 845, 1210, 892), turn(1))
 
     def go(self, name):
         if name == "Quit":
