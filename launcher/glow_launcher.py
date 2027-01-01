@@ -310,7 +310,7 @@ class App:
             c.create_rectangle(*sc(x, y, x + 694, y + 105), fill="#150d2e", width=2,
                                outline="#a855f7" if chosen else "#33215c", tags="row")
             c.create_image(*sc(x + 5, y + 5), image=self.thumbs[VERSIONS.index(v) % 5], anchor="nw", tags="row")
-            latest = "   Latest" if v == VERSIONS[0] else ""
+            latest = "   Newest for Glow" if v == VERSIONS[0] else ""
             c.create_text(*sc(x + 205, y + 38), text=v + latest, anchor="w", fill="white",
                           font=("Segoe UI", 13, "bold"), tags="row")
             sub_line = "Released: " + self.dates[v] if v in self.dates else "Fabric + Glow Client"
