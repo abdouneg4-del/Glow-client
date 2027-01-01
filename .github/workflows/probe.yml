@@ -3,21 +3,36 @@ on: { push: { branches: [probe26] } }
 jobs:
   probe:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { mc: ['26.1', '26.2', '26.3', '26.4.1'] }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 25 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: '9.9.4' }
-      - run: |
-          curl -sf https://meta.fabricmc.net/v2/versions/game | jq -r '[.[]|select(.stable)|.version]|.[:45]|join(" ")'
-          api=$(curl -sf https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml | grep -o '<version>[^<]*</version>' | sed 's/<[^>]*>//g' | grep '+26\.4' | sort -V | tail -1)
-          echo "API $api"
-          cd probe && gradle -q cp -Pmc=26.4.1 -Papi="$api"
+      - env: { MC: '${{ matrix.mc }}' }
+        run: |
+          api=$(curl -sf https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/maven-metadata.xml | grep -o '<version>[^<]*</version>' | sed 's/<[^>]*>//g' | grep -E "\+$MC$" | sort -V | tail -1)
+          cd probe && gradle -q cp -Pmc=$MC -Papi="$api"
           CP=$(paste -sd: cp.txt)
-          m=net.minecraft
-          for c in client.Camera client.Minecraft client.gui.Gui client.gui.screens.Screen client.gui.GuiGraphicsExtractor client.KeyMapping 'client.KeyMapping$Category' client.Options com.mojang.blaze3d.platform.Window client.gui.components.EditBox client.gui.screens.TitleScreen client.gui.screens.options.OptionsScreen client.gui.screens.worldselection.SelectWorldScreen client.gui.screens.multiplayer.JoinMultiplayerScreen client.player.LocalPlayer world.effect.MobEffectInstance resources.ResourceKey resources.Identifier; do
-            case $c in com.*) n=$c ;; *) n=$m.$c ;; esac
-            echo "=== $n"; javap -cp "$CP" "$n" | grep -E "public|protected|private.*(Fov|fov)" | grep -iE "fov|screen|getWindow|handle|public [^ ]*\.?[A-Za-z]+\(|fill|text|item|outline|render|extract|key|isDown|setDown|consumeClick|getFps|hud|quit|stop|getValue|setValue|setBordered|setResponder|effect|getDuration|getAmplifier|getDescriptionId|getEquippedStack|getItemBySlot|getYRot|getBlock|dimension|identifier|class" | head -70
-          done
-          for c in net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents; do echo "=== $c"; javap -cp "$CP" $c; done
+          p() { c=$1; r=$2; echo "=== $c"; javap -p -cp "$CP" "net.minecraft.$c" 2>&1 | grep -E "$r" | grep -v lambda | sed 's/net\.minecraft\.//g' || true; }
+          echo "API $api"
+          p client.Minecraft " (screen|gui|level|player|options|font|mouseHandler)[;]| setScreen| (get)?[Ss]creen\(|getFps|getWindow| stop\("
+          p client.gui.Gui "Screen|screen\(|hud|Hud"
+          p client.gui.Hud "Hidden|hidden"
+          p client.Options "hideGui|maxFps|framerateLimit|renderDistance\(|keyUp|keyShift"
+          p client.Camera "[Ff]ov"
+          p client.MouseHandler "Pressed\(|xpos\(|ypos\("
+          p client.gui.screens.Screen "shouldCloseOnEsc|onClose|void removed|void init\(|isPauseScreen|extractBackground\(|extractRenderState\(| int (width|height)|Minecraft minecraft|Font font"
+          p client.gui.GuiGraphicsExtractor "void (fill|fillGradient|text|centeredText|item)\(|gui(Width|Height)"
+          p world.entity.player.Player "getItemBySlot|getActiveEffects|hasEffect|addEffect|removeEffect"
+          p world.entity.LivingEntity "getItemBySlot|getActiveEffects|boolean hasEffect|addEffect\(|removeEffect\("
+          p world.entity.Entity "getBlock[XYZ]\(|getYRot\("
+          p world.item.ItemStack "isEmpty|isDamageableItem|getMaxDamage|getDamageValue"
+          p world.item.Items " (CLOCK|STONE_BUTTON|FILLED_MAP|OAK_SIGN|DIAMOND_CHESTPLATE);"
+          p world.level.Level "dimension\("
+          echo "=== InputConstants"; javap -cp "$CP" -constants com.mojang.blaze3d.platform.InputConstants | grep -E "KEY_(RSHIFT|C|RIGHT_SHIFT)\b" || true
+          echo "=== Hud"; javap -cp "$CP" net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement
+          echo "=== Keys"; javap -cp "$CP" net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper | grep register
