@@ -1,6 +1,6 @@
 name: build
 on:
-  push: { branches: [main] }
+  push: { branches: [main, port189] }
   workflow_dispatch:
 jobs:
   build:
@@ -53,6 +53,19 @@ jobs:
         with:
           name: glow-client-${{ matrix.mc }}
           path: mc26/build/libs/glow-client-${{ matrix.mc }}.jar
+  build189:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '9.4.1' }
+      - run: python3 mc189/make.py && cd mc189 && gradle build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glow-client-1.8.9
+          path: mc189/build/libs/glow-client-1.8.9.jar
   launcher:
     runs-on: windows-latest
     steps:
@@ -64,7 +77,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: glow-launcher, path: dist/GlowLauncher.exe }
   release:
-    needs: [build, build26, launcher]
+    needs: [build, build26, build189, launcher]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
