@@ -1,0 +1,10 @@
+name: probe
+on: { push: { branches: [port189] } }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for u in https://meta.legacyfabric.net/v2/versions/yarn/1.8.9 https://meta.legacyfabric.net/v2/versions/loader/1.8.9 https://maven.legacyfabric.net/net/legacyfabric/legacy-looming/maven-metadata.xml https://repo.legacyfabric.net/legacyfabric/net/legacyfabric/legacy-looming/maven-metadata.xml https://maven.fabricmc.net/net/fabricmc/fabric-loom/maven-metadata.xml; do
+            echo "=== $u"; curl -sSL "$u" | head -c 400; echo; echo ...; curl -sSL "$u" | tail -c 500; echo
+          done
