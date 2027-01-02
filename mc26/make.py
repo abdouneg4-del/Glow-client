@@ -114,6 +114,9 @@ for name in ("Config", "Hud", "Icons", "MenuScreen", "GlowTitleScreen"):
 """
         text = text[:start] + clicks + text[end:]
         text = text.replace("import org.lwjgl.glfw.GLFW;\n", "")
+    text = re.sub(r"field\.visible = ([^;]+);", r"field.setVisible(\1);", text)
+    if minor < 3:  # 26.1 and 26.2 also ask whether a world is open
+        text = text.replace("new OptionsScreen(this, minecraft.options)", "new OptionsScreen(this, minecraft.options, false)")
     (java / f"{name}.java").write_text(text)
 
 if minor >= 2:
