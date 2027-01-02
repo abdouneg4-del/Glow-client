@@ -25,8 +25,8 @@ SERVERS = [("Hypixel", "mc.hypixel.net"), ("DonutSMP", "donutsmp.net"), ("MCC Is
            ("The Mining Dead", "hub.miningdead.com")]
 CAPES = ['Moonlight', 'Void Wings', 'Frost Aura', 'Royal Crown', 'Thunder', 'Angel Wings', 'Galaxy', 'Shadow', 'Neon Lines', 'Fire Aura', 'Ice King', 'Dark Soul', 'Pixel Dream', 'Matrix', 'Space', 'Demon', 'Rage', 'Dark Angel', 'Ember', 'Winter', 'Anime', 'Toxic', 'Glitch', 'Bamboo', 'Red Moon', 'Infinity', 'Ghost', 'Purple Flame']
 CAPE_VERSIONS = ["1.21"] + [f"1.21.{i}" for i in range(1, 9)]
-# Glow Coins are free (never sold): some at the start, more each day
-START_COINS, DAILY_COINS = 1000, 500
+# Glow Coins are never sold for money: everyone gets these once
+START_COINS = 250
 PRICES = dict.fromkeys(CAPES, 499)
 PRICES.update(dict.fromkeys(["Galaxy", "Ice King", "Dark Soul", "Space", "Demon", "Dark Angel",
                              "Anime", "Glitch", "Infinity", "Purple Flame"], 599))
@@ -97,14 +97,11 @@ def write_cape(game_dir, cape):
     save(path, ("\n".join(lines) + "\n").encode("latin-1"))
 
 
-def daily_coins(cfg, today):
-    """Give the starting coins once, then the daily coins once per day. Returns True if changed."""
-    if "coins" not in cfg:
-        cfg.update(coins=START_COINS, coin_day=today, owned=[])
-    elif today > cfg.get("coin_day", ""):
-        cfg.update(coins=cfg["coins"] + DAILY_COINS, coin_day=today)
-    else:
+def start_coins(cfg):
+    """Give the starting coins once. Returns True if changed."""
+    if "coins" in cfg:
         return False
+    cfg.update(coins=START_COINS, owned=[])
     return True
 
 
@@ -333,7 +330,7 @@ class App:
 
     def store_page(self):
         c = self.canvas
-        if daily_coins(self.cfg, datetime.now().date().isoformat()):
+        if start_coins(self.cfg):
             save_config(self.cfg)
         for x, w in ((170, 137), (451, 131), (594, 132), (738, 139)):
             self.add((x, 250, x + w, 294), lambda: self.say("Only capes for now. The rest is coming soon."))
@@ -352,7 +349,7 @@ class App:
     def cape_cards(self):
         c = self.canvas
         c.delete("card")
-        c.create_text(*sc(1140, 272), text=f"{self.cfg['coins']} Glow Coins  (+{DAILY_COINS} each day)",
+        c.create_text(*sc(1140, 272), text=f"{self.cfg['coins']} Glow Coins",
                       fill="#ffd66b", font=("Segoe UI", 10, "bold"), tags="card")
         self.spots = [s for s in self.spots if not getattr(s[1], "card", False)]
         found = [n for n in CAPES if self.cape_query.lower() in n.lower()]
@@ -379,7 +376,7 @@ class App:
     def wear(self, name):
         if cape_id(name) not in self.cfg["owned"]:
             if not buy(self.cfg, cape_id(name)):
-                self.say(f"Not enough coins yet. Come back tomorrow for {DAILY_COINS} more.")
+                self.say("Not enough Glow Coins.")
                 return
             save_config(self.cfg)
             self.cfg["cape"] = ""  # so the new cape is put on below
