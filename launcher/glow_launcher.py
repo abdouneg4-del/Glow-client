@@ -23,6 +23,8 @@ SERVERS = [("Hypixel", "mc.hypixel.net"), ("DonutSMP", "donutsmp.net"), ("MCC Is
            ("PirateCraft", "mc.piratemc.com"), ("WesterosCraft", "mc.westeroscraft.com"),
            ("OPLegends", "play.oplegends.com"), ("Minewind", "server.minewind.com"),
            ("The Mining Dead", "hub.miningdead.com")]
+CAPES = ['Moonlight', 'Void Wings', 'Frost Aura', 'Royal Crown', 'Thunder', 'Angel Wings', 'Galaxy', 'Shadow', 'Neon Lines', 'Fire Aura', 'Ice King', 'Dark Soul', 'Pixel Dream', 'Matrix', 'Space', 'Demon', 'Rage', 'Dark Angel', 'Ember', 'Winter', 'Anime', 'Toxic', 'Glitch', 'Bamboo', 'Red Moon', 'Infinity', 'Ghost', 'Purple Flame']
+CAPE_VERSIONS = ["1.21"] + [f"1.21.{i}" for i in range(1, 9)]
 BG, FG, ACCENT = "#120b22", "#e9ddff", "#8b2cf5"
 CARD, DIM = "#1f1438", "#9c88c4"
 REDIRECT = "http://localhost:8765/callback"
@@ -77,6 +79,18 @@ def add_servers(game_dir):
          + entries + b"\x00")
 
 
+def cape_id(name):
+    return name.lower().replace(" ", "_")
+
+
+def write_cape(game_dir, cape):
+    """Save the chosen cape in the mod's settings, keeping the other settings."""
+    path = game_dir / "config" / "glowclient.properties"
+    lines = path.read_text(encoding="latin-1").splitlines() if path.exists() else []
+    lines = [line for line in lines if not line.startswith("cape=")] + ["cape=" + cape]
+    save(path, ("\n".join(lines) + "\n").encode("latin-1"))
+
+
 def download_content(game_dir, version, status):
     """Put Glow Client, Fabric API and the performance mods in game_dir/mods."""
     add_servers(game_dir)
@@ -113,6 +127,7 @@ def install(version, status):
         raise RuntimeError("Open the official Minecraft launcher once, close it, then try again.")
     game_dir = root / "glow" / version
     download_content(game_dir, version, status)
+    write_cape(game_dir, load_config().get("cape", ""))
     status("Installing Fabric")
     name = install_fabric_profile(root, version)
     data = json.loads(profiles_file.read_text(encoding="utf-8"))
@@ -171,6 +186,7 @@ def play(version, account, status):
     callback = {"setStatus": status}
     game_dir = root / "instances" / version
     download_content(game_dir, version, status)
+    write_cape(game_dir, load_config().get("cape", ""))
     status("Downloading Minecraft " + version)
     mll.install.install_minecraft_version(version, root, callback=callback)
     name = install_fabric_profile(root, version)
@@ -199,7 +215,9 @@ class App:
         win.title("Glow Client")
         win.geometry("1100x619")
         win.resizable(False, False)
-        self.art = {n: tk.PhotoImage(file=asset(n + ".png")) for n in ("home", "login", "versions")}
+        self.art = {n: tk.PhotoImage(file=asset(n + ".png")) for n in ("home", "login", "versions", "store")}
+        self.cape_art = {n: tk.PhotoImage(file=asset(f"cape_{cape_id(n)}.png")) for n in CAPES}
+        self.cape_query = ""
         self.thumbs = [tk.PhotoImage(file=asset(f"thumb{i}.png")) for i in range(5)]
         self.dates, self.page_no, self.query = {}, 0, ""
         c = self.canvas = tk.Canvas(win, width=1100, height=619, highlightthickness=0, bg=BG)
@@ -231,7 +249,7 @@ class App:
         c = self.canvas
         c.delete("all")
         self.spots, self.screen = [], screen
-        c.create_image(0, 0, image=self.art[screen if screen in ("login", "versions") else "home"], anchor="nw")
+        c.create_image(0, 0, image=self.art[screen if screen in ("login", "versions", "store") else "home"], anchor="nw")
         if screen == "login":
             self.add((599, 518, 1167, 598), lambda: self.show("home"))
             self.add((600, 621, 1166, 697), self.login)
@@ -263,6 +281,9 @@ class App:
             elif screen == "versions":
                 self.versions_page()
                 self.status_at = sc(946, 440)
+            elif screen == "store":
+                self.store_page()
+                self.status_at = sc(900, 225)
             else:
                 self.page(screen)
                 self.status_at = sc(946, 880)
@@ -282,6 +303,57 @@ class App:
             if self.screen == "versions":
                 self.rows()
         self.jobs.put(done)
+
+    def store_page(self):
+        c = self.canvas
+        for x, w in ((170, 137), (451, 131), (594, 132), (738, 139)):
+            self.add((x, 250, x + w, 294), lambda: self.say("Only capes for now. The rest is coming soon."))
+        self.add((1477, 194, 1638, 231), lambda: self.say("More capes are coming."))
+        self.add((1445, 868, 1642, 916), lambda: self.say("No Discord server linked yet."))
+        entry = tk.Entry(self.win, bg="#140c2c", fg=FG, insertbackground=FG, relief="flat", highlightthickness=0)
+        entry.insert(0, self.cape_query)
+        c.create_window(*sc(1447, 261), window=entry, anchor="nw", width=132, height=20)
+
+        def search(_):
+            self.cape_query = entry.get().strip()
+            self.cape_cards()
+        entry.bind("<KeyRelease>", search)
+        self.cape_cards()
+
+    def cape_cards(self):
+        c = self.canvas
+        c.delete("card")
+        self.spots = [s for s in self.spots if not getattr(s[1], "card", False)]
+        found = [n for n in CAPES if self.cape_query.lower() in n.lower()]
+        for i, name in enumerate(found[:32]):
+            x, y = 170 + (i % 8) * 187, 307 + (i // 4 // 2) * 136
+            worn = self.cfg.get("cape") == cape_id(name)
+            c.create_rectangle(*sc(x, y, x + 178, y + 128), fill="#150d2e", width=2,
+                               outline="#c184ff" if worn else "#33215c", tags="card")
+            c.create_image(*sc(x + 8, y + 5), image=self.cape_art[name], anchor="nw", tags="card")
+            c.create_text(*sc(x + 128, y + 36), text=name, fill="white", font=("Segoe UI", 8, "bold"), tags="card")
+            c.create_text(*sc(x + 128, y + 68), text="Free", fill=FG, font=("Segoe UI", 9), tags="card")
+            c.create_rectangle(*sc(x + 85, y + 88, x + 171, y + 118), fill="#c184ff" if worn else ACCENT,
+                               outline="", tags="card")
+            c.create_text(*sc(x + 128, y + 103), text="Worn" if worn else "Wear", fill="white",
+                          font=("Segoe UI", 8, "bold"), tags="card")
+
+            def wear(name=name):
+                self.wear(name)
+            wear.card = True
+            self.add((x, y, x + 178, y + 128), wear)
+
+    def wear(self, name):
+        cape = "" if self.cfg.get("cape") == cape_id(name) else cape_id(name)
+        self.cfg["cape"] = cape
+        save_config(self.cfg)
+        # update versions that are already installed
+        for root in (minecraft_dir() / "glow", home() / "instances"):
+            for version in CAPE_VERSIONS:
+                if (root / version).is_dir():
+                    write_cape(root / version, cape)
+        self.cape_cards()
+        self.say(f"{name} on. Restart Minecraft 1.21 to 1.21.8 to see it." if cape else "Cape removed.")
 
     def versions_page(self):
         c = self.canvas

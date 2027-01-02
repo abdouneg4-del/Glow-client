@@ -19,3 +19,11 @@ if [ "$patch" -ge 9 ]; then
   sed -i 's/code, "Glow Client"));/code, CATEGORY));/' $src/GlowClient.java
   sed -i '/private static KeyBinding menuKey/i\    private static final KeyBinding.Category CATEGORY = KeyBinding.Category.create(net.minecraft.util.Identifier.of("glowclient", "main"));' $src/GlowClient.java
 fi
+# Glow capes: these versions share the same skin code
+case $1 in
+  1.21|1.21.[1-8])
+    cp capes/java/CapeMixin.java $src/mixin/
+    sed -i 's/"client": \["GameRendererMixin"\]/"client": ["GameRendererMixin", "CapeMixin"]/' src/main/resources/glowclient.mixins.json
+    mkdir -p src/main/resources/assets/glowclient/textures/cape
+    cp capes/textures/*.png src/main/resources/assets/glowclient/textures/cape/ ;;
+esac

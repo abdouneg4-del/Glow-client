@@ -23,6 +23,7 @@ public final class Config {
     public static boolean dim = true, hudBackground;
     public static int zoom = 4;
     public static int textColor;
+    public static String cape = "";
     public static final int[] COLORS = {0xFFFFFFFF, 0xFFC78BFF, 0xFF7DF9FF, 0xFFFFD54A};
     public static final String[] COLOR_NAMES = {"White", "Purple", "Cyan", "Gold"};
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("glowclient.properties");
@@ -68,6 +69,7 @@ public final class Config {
             hudBackground = Boolean.parseBoolean(p.getProperty("hudBackground", "false"));
             zoom = Math.max(2, Math.min(8, Integer.parseInt(p.getProperty("zoom", "4"))));
             textColor = Math.floorMod(Integer.parseInt(p.getProperty("textColor", "0")), COLORS.length);
+            cape = p.getProperty("cape", "").replaceAll("[^a-z_]", "");
             for (int i = 0; p.containsKey("waypoint." + i); i++) WAYPOINTS.add(p.getProperty("waypoint." + i));
         } catch (IOException | NumberFormatException e) {
             System.err.println("Glow Client could not load settings: " + e);
@@ -86,6 +88,7 @@ public final class Config {
         p.setProperty("hudBackground", "" + hudBackground);
         p.setProperty("zoom", "" + zoom);
         p.setProperty("textColor", "" + textColor);
+        p.setProperty("cape", cape);
         for (int i = 0; i < WAYPOINTS.size(); i++) p.setProperty("waypoint." + i, WAYPOINTS.get(i));
         try (Writer w = Files.newBufferedWriter(FILE)) {
             p.store(w, "Glow Client");
