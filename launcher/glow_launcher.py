@@ -8,7 +8,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 
-VERSIONS = ["1.21.11", "1.21.10", "1.21.9", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4",
+VERSIONS = ["26.4.1", "26.4", "26.3", "26.2", "26.1.2", "26.1.1", "26.1", "1.21.11", "1.21.10", "1.21.9", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4",
             "1.21.3", "1.21.2", "1.21.1", "1.21", "1.20.6", "1.20.5", "1.20.4", "1.20.3",
             "1.20.2", "1.20.1", "1.20"]
 GLOW = "https://github.com/abdouneg4-del/Glow-client/releases/download/latest/glow-client-{}.jar"
@@ -310,7 +310,7 @@ class App:
             c.create_rectangle(*sc(x, y, x + 694, y + 105), fill="#150d2e", width=2,
                                outline="#a855f7" if chosen else "#33215c", tags="row")
             c.create_image(*sc(x + 5, y + 5), image=self.thumbs[VERSIONS.index(v) % 5], anchor="nw", tags="row")
-            latest = "   Newest for Glow" if v == VERSIONS[0] else ""
+            latest = "   Latest" if v == VERSIONS[0] else ""
             c.create_text(*sc(x + 205, y + 38), text=v + latest, anchor="w", fill="white",
                           font=("Segoe UI", 13, "bold"), tags="row")
             sub_line = "Released: " + self.dates[v] if v in self.dates else "Fabric + Glow Client"
@@ -401,7 +401,7 @@ class App:
 
     def version(self):
         v = self.cfg.get("version")
-        return v if v in VERSIONS else "1.21.1"
+        return v if v in VERSIONS else VERSIONS[0]
 
     def say(self, value):
         def update():
