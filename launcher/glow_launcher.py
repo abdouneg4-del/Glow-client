@@ -409,7 +409,7 @@ class App:
             label = "Got it" if owned and kind == "pack" else "On" if on else "Use" if owned else "Redeem" if kind == "pack" else "Buy"
             c.create_rectangle(*sc(bx - 1, by - 1, bx + w + 1, by + h + 1), fill="#c184ff" if on else ACCENT,
                                outline="#a66bff", tags="card")
-            c.create_text(*sc(bx + w / 2, by + h / 2), text=label, fill="white", font=("Segoe UI", 8, "bold"),
+            c.create_text(*sc(bx + w / 2, by + h / 2), text=label, fill="white", font=("Segoe UI", 7 if label == "Redeem" else 8, "bold"),
                           tags="card")
             if self.find and self.find in item.replace("_", " "):
                 c.create_rectangle(*sc(px - 125, py - 72, bx + w + 8, by + h + 6), outline="white", width=2,
