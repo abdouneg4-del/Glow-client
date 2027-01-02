@@ -12,21 +12,10 @@ jobs:
       - run: |
           cd mc189 && gradle -q cp
           CP=$(paste -sd: cp.txt)
-          JAR=$(grep -i minecraft cp.txt | head -1)
-          for j in $(grep -i minecraft cp.txt); do unzip -l $j | awk '{print $4}' | grep '^net/minecraft/client' ; done | sed 's/\.class$//' | grep -v '\$' | grep -E "/(MinecraftClient|DrawableHelper|TextRenderer|KeyBinding|Screen|ButtonWidget|TextFieldWidget|TitleScreen|SettingsScreen|SelectWorldScreen|MultiplayerScreen|InGameHud|GameRenderer|ItemRenderer|GameOptions|Window|ClientPlayerEntity|DiffuseLighting|GlStateManager)$" | sort -u | tee names
-          p() { echo "=== $1"; javap -cp "$CP" "$1" | grep -E "$2" | sed 's/net\.minecraft\.//g' || true; }
-          for n in $(cat names); do c=${n//\//.}; case $c in
-            *MinecraftClient) p $c "getInstance|currentScreen|options|textRenderer|player|world|CurrentFps|setScreen|openScreen|scheduleStop|stop\(|tick\(|getItemRenderer|width|height|inGameHud" ;;
-            *InGameHud) p $c "render" ;;
-            *GameRenderer) p $c "[Ff]ov|float" ;;
-            *KeyBinding) p $c "." ;;
-            *DrawableHelper) p $c "fill|draw|Centered|String" ;;
-            *TextRenderer) p $c "draw|Width|Length" ;;
-            *.Screen) p $c "." ;;
-            *ButtonWidget) p $c "." ;;
-            *GameOptions) p $c "key(Forward|Left|Back|Right|Attack|Use|Sprint|Sneak)|hudHidden|Key[A-Z]|[Kk]ey;|maxFramerate|viewDistance" ;;
-            *ItemRenderer) p $c "InGui|GuiItem|renderItem|renderInGui" ;;
-            *Screen) p $c "public [^ ]*\(" ;;
-            *) p $c "public" ;;
-          esac; done
-          for c in entity.player.PlayerEntity entity.LivingEntity entity.Entity item.ItemStack entity.effect.StatusEffectInstance entity.effect.StatusEffect; do p net.minecraft.$c "Armor|getStatusEffect|addStatusEffect|removeStatusEffect|hasStatusEffect|float yaw|double [xyz];|isDamageable|getDamage|getMaxDamage|Translation|getDuration|getAmplifier|dimension|NIGHT|StatusEffectInstance\(|getKey|method_[0-9]+\(\)" ; done
+          q() { echo "=== $1"; javap -p -cp "$CP" "net.minecraft.$1" | grep -E "$2" | sed 's/net\.minecraft\.//g' || true; }
+          q client.option.GameOptions "(float|int) [A-Za-z]+;"
+          q entity.Entity " (double [xyz]|float yaw|int dimension);"
+          q item.ItemStack "public [^ ]+ (isDamageable|getDamage|getMaxDamage)\("
+          q entity.effect.StatusEffectInstance "public"
+          q client.gui.hud.InGameHud " render\("
+          q client.MinecraftClient "void tick\("
