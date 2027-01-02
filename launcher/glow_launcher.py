@@ -25,6 +25,12 @@ SERVERS = [("Hypixel", "mc.hypixel.net"), ("DonutSMP", "donutsmp.net"), ("MCC Is
            ("The Mining Dead", "hub.miningdead.com")]
 CAPES = ['Moonlight', 'Void Wings', 'Frost Aura', 'Royal Crown', 'Thunder', 'Angel Wings', 'Galaxy', 'Shadow', 'Neon Lines', 'Fire Aura', 'Ice King', 'Dark Soul', 'Pixel Dream', 'Matrix', 'Space', 'Demon', 'Rage', 'Dark Angel', 'Ember', 'Winter', 'Anime', 'Toxic', 'Glitch', 'Bamboo', 'Red Moon', 'Infinity', 'Ghost', 'Purple Flame']
 CAPE_VERSIONS = ["1.21"] + [f"1.21.{i}" for i in range(1, 9)]
+# Glow Coins are free (never sold): some at the start, more each day
+START_COINS, DAILY_COINS = 1000, 500
+PRICES = dict.fromkeys(CAPES, 499)
+PRICES.update(dict.fromkeys(["Galaxy", "Ice King", "Dark Soul", "Space", "Demon", "Dark Angel",
+                             "Anime", "Glitch", "Infinity", "Purple Flame"], 599))
+PRICES["Bamboo"] = 399
 BG, FG, ACCENT = "#120b22", "#e9ddff", "#8b2cf5"
 CARD, DIM = "#1f1438", "#9c88c4"
 REDIRECT = "http://localhost:8765/callback"
@@ -89,6 +95,27 @@ def write_cape(game_dir, cape):
     lines = path.read_text(encoding="latin-1").splitlines() if path.exists() else []
     lines = [line for line in lines if not line.startswith("cape=")] + ["cape=" + cape]
     save(path, ("\n".join(lines) + "\n").encode("latin-1"))
+
+
+def daily_coins(cfg, today):
+    """Give the starting coins once, then the daily coins once per day. Returns True if changed."""
+    if "coins" not in cfg:
+        cfg.update(coins=START_COINS, coin_day=today, owned=[])
+    elif today > cfg.get("coin_day", ""):
+        cfg.update(coins=cfg["coins"] + DAILY_COINS, coin_day=today)
+    else:
+        return False
+    return True
+
+
+def buy(cfg, cape):
+    """Pay for a cape with coins. Returns False if there aren't enough."""
+    price = next(p for n, p in PRICES.items() if cape_id(n) == cape)
+    if cfg["coins"] < price:
+        return False
+    cfg["coins"] -= price
+    cfg["owned"] = cfg["owned"] + [cape]
+    return True
 
 
 def download_content(game_dir, version, status):
@@ -306,6 +333,8 @@ class App:
 
     def store_page(self):
         c = self.canvas
+        if daily_coins(self.cfg, datetime.now().date().isoformat()):
+            save_config(self.cfg)
         for x, w in ((170, 137), (451, 131), (594, 132), (738, 139)):
             self.add((x, 250, x + w, 294), lambda: self.say("Only capes for now. The rest is coming soon."))
         self.add((1477, 194, 1638, 231), lambda: self.say("More capes are coming."))
@@ -323,19 +352,23 @@ class App:
     def cape_cards(self):
         c = self.canvas
         c.delete("card")
+        c.create_text(*sc(1140, 272), text=f"{self.cfg['coins']} Glow Coins  (+{DAILY_COINS} each day)",
+                      fill="#ffd66b", font=("Segoe UI", 10, "bold"), tags="card")
         self.spots = [s for s in self.spots if not getattr(s[1], "card", False)]
         found = [n for n in CAPES if self.cape_query.lower() in n.lower()]
         for i, name in enumerate(found[:32]):
             x, y = 170 + (i % 8) * 187, 307 + (i // 4 // 2) * 136
             worn = self.cfg.get("cape") == cape_id(name)
+            owned = cape_id(name) in self.cfg["owned"]
             c.create_rectangle(*sc(x, y, x + 178, y + 128), fill="#150d2e", width=2,
                                outline="#c184ff" if worn else "#33215c", tags="card")
             c.create_image(*sc(x + 8, y + 5), image=self.cape_art[name], anchor="nw", tags="card")
             c.create_text(*sc(x + 128, y + 36), text=name, fill="white", font=("Segoe UI", 8, "bold"), tags="card")
-            c.create_text(*sc(x + 128, y + 68), text="Free", fill=FG, font=("Segoe UI", 9), tags="card")
+            c.create_text(*sc(x + 128, y + 68), text="Owned" if owned else f"{PRICES[name]} coins", fill=FG if owned else "#ffd66b",
+                          font=("Segoe UI", 9), tags="card")
             c.create_rectangle(*sc(x + 85, y + 88, x + 171, y + 118), fill="#c184ff" if worn else ACCENT,
                                outline="", tags="card")
-            c.create_text(*sc(x + 128, y + 103), text="Worn" if worn else "Wear", fill="white",
+            c.create_text(*sc(x + 128, y + 103), text="Worn" if worn else "Wear" if owned else "Buy", fill="white",
                           font=("Segoe UI", 8, "bold"), tags="card")
 
             def wear(name=name):
@@ -344,6 +377,12 @@ class App:
             self.add((x, y, x + 178, y + 128), wear)
 
     def wear(self, name):
+        if cape_id(name) not in self.cfg["owned"]:
+            if not buy(self.cfg, cape_id(name)):
+                self.say(f"Not enough coins yet. Come back tomorrow for {DAILY_COINS} more.")
+                return
+            save_config(self.cfg)
+            self.cfg["cape"] = ""  # so the new cape is put on below
         cape = "" if self.cfg.get("cape") == cape_id(name) else cape_id(name)
         self.cfg["cape"] = cape
         save_config(self.cfg)
