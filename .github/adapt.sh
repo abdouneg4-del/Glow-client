@@ -25,5 +25,11 @@ case $1 in
     cp capes/java/CapeMixin.java $src/mixin/
     sed -i 's/"client": \["GameRendererMixin"\]/"client": ["GameRendererMixin", "CapeMixin"]/' src/main/resources/glowclient.mixins.json
     mkdir -p src/main/resources/assets/glowclient/textures/cape
-    cp capes/textures/*.png src/main/resources/assets/glowclient/textures/cape/ ;;
+    cp capes/textures/*.png src/main/resources/assets/glowclient/textures/cape/
+    # emotes
+    cp cosmetics/Emotes.java $src/
+    if [ "$patch" -ge 2 ]; then cp cosmetics/EmoteMixinNew.java $src/mixin/EmoteMixin.java
+    else cp cosmetics/EmoteMixinOld.java $src/mixin/EmoteMixin.java; fi
+    if [ "$patch" -ge 5 ]; then sed -i 's/pivotY/originY/' $src/Emotes.java; fi
+    sed -i 's/"CapeMixin"\]/"CapeMixin", "EmoteMixin"]/' src/main/resources/glowclient.mixins.json ;;
 esac

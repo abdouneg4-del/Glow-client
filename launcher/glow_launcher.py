@@ -31,6 +31,22 @@ PRICES = dict.fromkeys(CAPES, 499)
 PRICES.update(dict.fromkeys(["Galaxy", "Ice King", "Dark Soul", "Space", "Demon", "Dark Angel",
                              "Anime", "Glitch", "Infinity", "Purple Flame"], 599))
 PRICES["Bamboo"] = 399
+# Glow Store: id -> (name, price in coins)
+PARTICLES = {"purple_flames": 199, "galaxy": 199, "heart": 199, "snow": 199,
+             "end": 199, "fireworks": 299, "magic": 199, "cloud": 199}
+EMOTES = {"dab": 199, "dance": 199, "wave": 199, "sit": 199, "point": 199, "laugh": 199, "pose": 199, "flex": 249}
+_P = ["particle_" + i for i in PARTICLES]
+_E = ["emote_" + i for i in EMOTES]
+PACKS = {"ultimate": (1499, [n.lower().replace(" ", "_") for n in CAPES] + _P + _E),
+         "cosmetic": (999, _P[:4] + _E[:4]), "particles": (799, _P), "emotes": (799, _E),
+         "premium": (1299, _P + _E)}
+# where the price and Buy button of each card are on the store picture
+PARTICLE_SPOTS = [(299, 432, 278, 452), (488, 423, 466, 451), (669, 423, 646, 451), (855, 423, 833, 451),
+                  (1036, 423, 1017, 451), (1223, 423, 1201, 451), (1410, 423, 1388, 451), (1594, 427, 1573, 451)]
+EMOTE_SPOTS = [(300, 633, 278, 651), (489, 631, 468, 650), (673, 631, 652, 650), (857, 631, 838, 650),
+               (1040, 631, 1020, 650), (1226, 631, 1205, 650), (1412, 631, 1391, 650), (1596, 631, 1575, 650)]
+PACK_SPOTS = [(333, 824, 383, 824), (600, 822, 665, 824), (884, 822, 945, 825),
+              (1158, 822, 1230, 825), (1458, 821, 1554, 825)]
 BG, FG, ACCENT = "#120b22", "#e9ddff", "#8b2cf5"
 CARD, DIM = "#1f1438", "#9c88c4"
 REDIRECT = "http://localhost:8765/callback"
@@ -89,11 +105,13 @@ def cape_id(name):
     return name.lower().replace(" ", "_")
 
 
-def write_cape(game_dir, cape):
-    """Save the chosen cape in the mod's settings, keeping the other settings."""
+def write_cosmetics(game_dir, cfg):
+    """Save the chosen cosmetics in the mod's settings, keeping the other settings."""
     path = game_dir / "config" / "glowclient.properties"
     lines = path.read_text(encoding="latin-1").splitlines() if path.exists() else []
-    lines = [line for line in lines if not line.startswith("cape=")] + ["cape=" + cape]
+    keys = ("cape", "particle", "emote")
+    lines = [line for line in lines if line.split("=")[0] not in keys]
+    lines += [f"{key}={cfg.get(key, '')}" for key in keys]
     save(path, ("\n".join(lines) + "\n").encode("latin-1"))
 
 
@@ -105,13 +123,21 @@ def start_coins(cfg):
     return True
 
 
-def buy(cfg, cape):
-    """Pay for a cape with coins. Returns False if there aren't enough."""
-    price = next(p for n, p in PRICES.items() if cape_id(n) == cape)
+def buy(cfg, item):
+    """Pay for a cape, particle, emote or pack. Returns False if there aren't enough coins."""
+    kind, _, key = item.partition("_")
+    if kind == "particle":
+        price, gets = PARTICLES[key], [item]
+    elif kind == "emote":
+        price, gets = EMOTES[key], [item]
+    elif kind == "pack":
+        price, gets = PACKS[key]
+    else:
+        price, gets = next(p for n, p in PRICES.items() if cape_id(n) == item), [item]
     if cfg["coins"] < price:
         return False
     cfg["coins"] -= price
-    cfg["owned"] = cfg["owned"] + [cape]
+    cfg["owned"] = cfg["owned"] + [i for i in gets if i not in cfg["owned"]]
     return True
 
 
@@ -151,7 +177,7 @@ def install(version, status):
         raise RuntimeError("Open the official Minecraft launcher once, close it, then try again.")
     game_dir = root / "glow" / version
     download_content(game_dir, version, status)
-    write_cape(game_dir, load_config().get("cape", ""))
+    write_cosmetics(game_dir, load_config())
     status("Installing Fabric")
     name = install_fabric_profile(root, version)
     data = json.loads(profiles_file.read_text(encoding="utf-8"))
@@ -210,7 +236,7 @@ def play(version, account, status):
     callback = {"setStatus": status}
     game_dir = root / "instances" / version
     download_content(game_dir, version, status)
-    write_cape(game_dir, load_config().get("cape", ""))
+    write_cosmetics(game_dir, load_config())
     status("Downloading Minecraft " + version)
     mll.install.install_minecraft_version(version, root, callback=callback)
     name = install_fabric_profile(root, version)
@@ -239,7 +265,8 @@ class App:
         win.title("Glow Client")
         win.geometry("1100x619")
         win.resizable(False, False)
-        self.art = {n: tk.PhotoImage(file=asset(n + ".png")) for n in ("home", "login", "versions", "store")}
+        self.art = {n: tk.PhotoImage(file=asset(n + ".png")) for n in ("home", "login", "versions", "store", "glowstore")}
+        self.find = ""
         self.cape_art = {n: tk.PhotoImage(file=asset(f"cape_{cape_id(n)}.png")) for n in CAPES}
         self.cape_query = ""
         self.thumbs = [tk.PhotoImage(file=asset(f"thumb{i}.png")) for i in range(5)]
@@ -273,7 +300,8 @@ class App:
         c = self.canvas
         c.delete("all")
         self.spots, self.screen = [], screen
-        c.create_image(0, 0, image=self.art[screen if screen in ("login", "versions", "store") else "home"], anchor="nw")
+        art = {"store": "glowstore", "capes": "store"}.get(screen, screen if screen in ("login", "versions") else "home")
+        c.create_image(0, 0, image=self.art[art], anchor="nw")
         if screen == "login":
             self.add((599, 518, 1167, 598), lambda: self.show("home"))
             self.add((600, 621, 1166, 697), self.login)
@@ -307,6 +335,9 @@ class App:
                 self.status_at = sc(946, 440)
             elif screen == "store":
                 self.store_page()
+                self.status_at = sc(900, 244)
+            elif screen == "capes":
+                self.capes_page()
                 self.status_at = sc(900, 225)
             else:
                 self.page(screen)
@@ -332,8 +363,87 @@ class App:
         c = self.canvas
         if start_coins(self.cfg):
             save_config(self.cfg)
-        for x, w in ((170, 137), (451, 131), (594, 132), (738, 139)):
-            self.add((x, 250, x + w, 294), lambda: self.say("Only capes for now. The rest is coming soon."))
+        self.add((168, 255, 308, 299), lambda: self.show("capes"))
+        self.add((1474, 189, 1638, 231), lambda: self.say("More is coming."))
+        for y in (320, 518, 716):
+            self.add((1470, y, 1640, y + 34), lambda: self.say("That's all of them for now."))
+        entry = tk.Entry(self.win, bg="#140c2c", fg=FG, insertbackground=FG, relief="flat", highlightthickness=0)
+        entry.insert(0, self.find)
+        c.create_window(*sc(1447, 265), window=entry, anchor="nw", width=125, height=20)
+
+        def search(_):
+            self.find = entry.get().strip().lower()
+            self.store_cards()
+        entry.bind("<KeyRelease>", search)
+        self.store_cards()
+
+    def store_cards(self):
+        c = self.canvas
+        c.delete("card")
+        c.create_text(*sc(1100, 277), text=f"{self.cfg['coins']} Glow Coins", fill="#ffd66b",
+                      font=("Segoe UI", 10, "bold"), tags="card")
+        self.spots = [s for s in self.spots if not getattr(s[1], "card", False)]
+        items = [("particle_" + k, PARTICLES[k], s, 59, 29) for k, s in zip(PARTICLES, PARTICLE_SPOTS)]
+        items += [("emote_" + k, EMOTES[k], s, 59, 30) for k, s in zip(EMOTES, EMOTE_SPOTS)]
+        items += [("pack_" + k, PACKS[k][0], s, 62, 32) for k, s in zip(PACKS, PACK_SPOTS)]
+        for item, price, (px, py, bx, by), w, h in items:
+            kind, _, key = item.partition("_")
+            if kind == "pack":
+                owned, on = all(i in self.cfg["owned"] for i in PACKS[key][1]), False
+            else:
+                owned, on = item in self.cfg["owned"], self.cfg.get(kind) == key
+            c.create_text(*sc(px, py), text="Owned" if owned else f"{price} coins", fill=FG if owned else "#ffd66b",
+                          font=("Segoe UI", 8, "bold"), tags="card")
+            label = "Got it" if owned and kind == "pack" else "On" if on else "Use" if owned else "Buy"
+            c.create_rectangle(*sc(bx - 1, by - 1, bx + w + 1, by + h + 1), fill="#c184ff" if on else ACCENT,
+                               outline="#a66bff", tags="card")
+            c.create_text(*sc(bx + w / 2, by + h / 2), text=label, fill="white", font=("Segoe UI", 8, "bold"),
+                          tags="card")
+            if self.find and self.find in item.replace("_", " "):
+                c.create_rectangle(*sc(px - 125, py - 72, bx + w + 8, by + h + 6), outline="white", width=2,
+                                   tags="card")
+
+            def pick(item=item):
+                self.pick(item)
+            pick.card = True
+            self.add((bx, by, bx + w, by + h), pick)
+
+    def pick(self, item):
+        kind, _, key = item.partition("_")
+        gets = PACKS[key][1] if kind == "pack" else [item]
+        if not all(i in self.cfg["owned"] for i in gets):
+            if not buy(self.cfg, item):
+                self.say("Not enough Glow Coins.")
+                return
+            if kind != "pack":
+                self.cfg[kind] = key
+        elif kind != "pack":
+            self.cfg[kind] = "" if self.cfg.get(kind) == key else key
+        save_config(self.cfg)
+        self.apply_cosmetics()
+        self.store_cards()
+        if kind == "emote" and self.cfg.get("emote"):
+            self.say("Press B in Minecraft 1.21 to 1.21.8.")
+        elif kind == "particle" and self.cfg.get("particle"):
+            self.say("Press F5 in game to see it.")
+        elif kind == "pack":
+            self.say("Pack unlocked. Pick what to use.")
+
+    def apply_cosmetics(self):
+        """Update versions that are already installed."""
+        for root in (minecraft_dir() / "glow", home() / "instances"):
+            if root.is_dir():
+                for game_dir in root.iterdir():
+                    if game_dir.is_dir():
+                        write_cosmetics(game_dir, self.cfg)
+
+    def capes_page(self):
+        c = self.canvas
+        if start_coins(self.cfg):
+            save_config(self.cfg)
+        self.add((170, 250, 307, 294), lambda: self.say("Skins are coming soon."))
+        for x, w in ((451, 131), (594, 132), (738, 139)):
+            self.add((x, 250, x + w, 294), lambda: self.show("store"))
         self.add((1477, 194, 1638, 231), lambda: self.say("More capes are coming."))
         self.add((1445, 868, 1642, 916), lambda: self.say("No Discord server linked yet."))
         entry = tk.Entry(self.win, bg="#140c2c", fg=FG, insertbackground=FG, relief="flat", highlightthickness=0)
@@ -383,11 +493,7 @@ class App:
         cape = "" if self.cfg.get("cape") == cape_id(name) else cape_id(name)
         self.cfg["cape"] = cape
         save_config(self.cfg)
-        # update versions that are already installed
-        for root in (minecraft_dir() / "glow", home() / "instances"):
-            for version in CAPE_VERSIONS:
-                if (root / version).is_dir():
-                    write_cape(root / version, cape)
+        self.apply_cosmetics()
         self.cape_cards()
         self.say(f"{name} on. Restart Minecraft 1.21 to 1.21.8 to see it." if cape else "Cape removed.")
 
