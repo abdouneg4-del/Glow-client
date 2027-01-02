@@ -10,7 +10,8 @@ from tkinter import ttk
 
 VERSIONS = ["26.4.1", "26.4", "26.3", "26.2", "26.1.2", "26.1.1", "26.1", "1.21.11", "1.21.10", "1.21.9", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4",
             "1.21.3", "1.21.2", "1.21.1", "1.21", "1.20.6", "1.20.5", "1.20.4", "1.20.3",
-            "1.20.2", "1.20.1", "1.20"]
+            "1.20.2", "1.20.1", "1.20",
+            "1.8.9"]
 GLOW = "https://github.com/abdouneg4-del/Glow-client/releases/download/latest/glow-client-{}.jar"
 MODS = {"fabric-api": "fabric-api*", "sodium": "sodium-fabric*", "lithium": "lithium-fabric*",
         "ferrite-core": "ferritecore*", "immediatelyfast": "ImmediatelyFast*",
@@ -82,6 +83,8 @@ def download_content(game_dir, version, status):
     status("Downloading Glow Client")
     mods = game_dir / "mods"
     save(mods / f"glow-client-{version}.jar", get(GLOW.format(version)))
+    if version == "1.8.9":
+        return  # this build needs no other mods
     for project, pattern in MODS.items():
         status("Downloading " + project)
         if not install_mod(project, pattern, version, mods) and project == "fabric-api":
@@ -89,8 +92,13 @@ def download_content(game_dir, version, status):
 
 
 def install_fabric_profile(root, version):
-    meta = "https://meta.fabricmc.net/v2/versions/loader"
-    loader = next(v["version"] for v in json.loads(get(meta)) if v["stable"])
+    # 1.8.9 runs on Legacy Fabric, which has its own service
+    host = "meta.legacyfabric.net" if version == "1.8.9" else "meta.fabricmc.net"
+    meta = f"https://{host}/v2/versions/loader"
+    if version == "1.8.9":
+        loader = json.loads(get(f"{meta}/{version}"))[0]["loader"]["version"]
+    else:
+        loader = next(v["version"] for v in json.loads(get(meta)) if v["stable"])
     profile = get(f"{meta}/{version}/{loader}/profile/json")
     name = json.loads(profile)["id"]
     save(root / "versions" / name / (name + ".json"), profile)
