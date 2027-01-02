@@ -330,7 +330,7 @@ class App:
                 self.add((1082, 868, 1229, 908), lambda: self.go("Mods"))
                 self.add((253, 520, 707, 735), lambda: self.say("Glow Client v1.0.0 is out."))
                 self.add((738, 466, 1250, 752), lambda: self.say("Cosmetics are coming soon."))
-                self.add((253, 766, 713, 918), lambda: self.say("No Discord server linked yet."))
+                self.add((253, 766, 713, 918), lambda: webbrowser.open("https://discord.gg/dKea8w3mKx"))
                 for i in range(6):
                     self.add((616 + i * 105, 20, 697 + i * 105, 85), lambda: self.say("Coming soon."))
                 self.status_at = sc(946, 435)
