@@ -1,12 +1,12 @@
 """Glow Launcher. INSTALL adds a profile to the official Minecraft launcher.
 PLAY starts the game itself after a Microsoft sign-in, which needs a Client ID
 that Microsoft has approved for Minecraft."""
-import json, os, sys, subprocess, threading, queue, urllib.request, webbrowser
+import hashlib, json, os, sys, subprocess, threading, queue, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from datetime import datetime, timezone
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk
+from tkinter import ttk, simpledialog
 
 VERSIONS = ["26.4.1", "26.4", "26.3", "26.2", "26.1.2", "26.1.1", "26.1", "1.21.11", "1.21.10", "1.21.9", "1.21.8", "1.21.7", "1.21.6", "1.21.5", "1.21.4",
             "1.21.3", "1.21.2", "1.21.1", "1.21", "1.20.6", "1.20.5", "1.20.4", "1.20.3",
@@ -131,7 +131,7 @@ def buy(cfg, item):
     elif kind == "emote":
         price, gets = EMOTES[key], [item]
     elif kind == "pack":
-        price, gets = PACKS[key]
+        return False  # packs are unlocked with reward codes only
     else:
         price, gets = next(p for n, p in PRICES.items() if cape_id(n) == item), [item]
     if cfg["coins"] < price:
@@ -139,6 +139,18 @@ def buy(cfg, item):
     cfg["coins"] -= price
     cfg["owned"] = cfg["owned"] + [i for i in gets if i not in cfg["owned"]]
     return True
+
+
+def redeem(cfg, code):
+    """Unlock a pack with a reward code. Returns the pack name, or None."""
+    code = code.strip().upper()
+    with open(asset("codes.json")) as file:
+        pack = json.load(file).get(hashlib.sha256(code.encode()).hexdigest()[:24])
+    if pack is None or code in cfg.setdefault("codes", []):
+        return None
+    cfg["codes"].append(code)
+    cfg["owned"] = cfg["owned"] + [i for i in PACKS[pack][1] if i not in cfg["owned"]]
+    return pack
 
 
 def download_content(game_dir, version, status):
@@ -392,9 +404,9 @@ class App:
                 owned, on = all(i in self.cfg["owned"] for i in PACKS[key][1]), False
             else:
                 owned, on = item in self.cfg["owned"], self.cfg.get(kind) == key
-            c.create_text(*sc(px, py), text="Owned" if owned else f"{price} coins", fill=FG if owned else "#ffd66b",
+            c.create_text(*sc(px, py), text="Owned" if owned else "Code only" if kind == "pack" else f"{price} coins", fill=FG if owned else "#ffd66b",
                           font=("Segoe UI", 8, "bold"), tags="card")
-            label = "Got it" if owned and kind == "pack" else "On" if on else "Use" if owned else "Buy"
+            label = "Got it" if owned and kind == "pack" else "On" if on else "Use" if owned else "Redeem" if kind == "pack" else "Buy"
             c.create_rectangle(*sc(bx - 1, by - 1, bx + w + 1, by + h + 1), fill="#c184ff" if on else ACCENT,
                                outline="#a66bff", tags="card")
             c.create_text(*sc(bx + w / 2, by + h / 2), text=label, fill="white", font=("Segoe UI", 8, "bold"),
@@ -411,13 +423,15 @@ class App:
     def pick(self, item):
         kind, _, key = item.partition("_")
         gets = PACKS[key][1] if kind == "pack" else [item]
+        if kind == "pack":
+            self.redeem_code()
+            return
         if not all(i in self.cfg["owned"] for i in gets):
             if not buy(self.cfg, item):
                 self.say("Not enough Glow Coins.")
                 return
-            if kind != "pack":
-                self.cfg[kind] = key
-        elif kind != "pack":
+            self.cfg[kind] = key
+        else:
             self.cfg[kind] = "" if self.cfg.get(kind) == key else key
         save_config(self.cfg)
         self.apply_cosmetics()
@@ -426,8 +440,18 @@ class App:
             self.say("Press B in Minecraft 1.21 to 1.21.8.")
         elif kind == "particle" and self.cfg.get("particle"):
             self.say("Press F5 in game to see it.")
-        elif kind == "pack":
-            self.say("Pack unlocked. Pick what to use.")
+
+    def redeem_code(self):
+        code = simpledialog.askstring("Reward code", "Type your reward code:", parent=self.win)
+        if not code:
+            return
+        pack = redeem(self.cfg, code)
+        if pack is None:
+            self.say("That code doesn't work or was already used.")
+            return
+        save_config(self.cfg)
+        self.store_cards()
+        self.say(f"{pack.title()} pack unlocked!")
 
     def apply_cosmetics(self):
         """Update versions that are already installed."""
