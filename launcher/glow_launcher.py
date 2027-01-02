@@ -105,13 +105,15 @@ def cape_id(name):
     return name.lower().replace(" ", "_")
 
 
-def write_cosmetics(game_dir, cfg):
+def write_cosmetics(game_dir, cfg, equip=False):
     """Save the chosen cosmetics in the mod's settings, keeping the other settings."""
     path = game_dir / "config" / "glowclient.properties"
     lines = path.read_text(encoding="latin-1").splitlines() if path.exists() else []
-    keys = ("cape", "particle", "emote")
-    lines = [line for line in lines if line.split("=")[0] not in keys]
-    lines += [f"{key}={cfg.get(key, '')}" for key in keys]
+    have = {line.split("=")[0] for line in lines}
+    # keep what was picked in game unless it was just picked in the launcher
+    keys = [k for k in ("cape", "particle", "emote") if equip or k not in have]
+    lines = [line for line in lines if line.split("=")[0] not in keys + ["owned"]]
+    lines += [f"{key}={cfg.get(key, '')}" for key in keys] + ["owned=" + ",".join(cfg.get("owned", []))]
     save(path, ("\n".join(lines) + "\n").encode("latin-1"))
 
 
@@ -437,7 +439,7 @@ class App:
         self.apply_cosmetics()
         self.store_cards()
         if kind == "emote" and self.cfg.get("emote"):
-            self.say("Press B in Minecraft 1.21 to 1.21.8.")
+            self.say("Press B in game (1.21 to 1.21.8).")
         elif kind == "particle" and self.cfg.get("particle"):
             self.say("Press F5 in game to see it.")
 
@@ -459,7 +461,7 @@ class App:
             if root.is_dir():
                 for game_dir in root.iterdir():
                     if game_dir.is_dir():
-                        write_cosmetics(game_dir, self.cfg)
+                        write_cosmetics(game_dir, self.cfg, equip=True)
 
     def capes_page(self):
         c = self.canvas

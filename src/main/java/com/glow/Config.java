@@ -24,6 +24,8 @@ public final class Config {
     public static int zoom = 4;
     public static int textColor;
     public static String cape = "", particle = "", emote = "";
+    /** What was unlocked in the Glow Launcher, separated by commas. */
+    public static String owned = "";
     public static final int[] COLORS = {0xFFFFFFFF, 0xFFC78BFF, 0xFF7DF9FF, 0xFFFFD54A};
     public static final String[] COLOR_NAMES = {"White", "Purple", "Cyan", "Gold"};
     private static final Path FILE = FabricLoader.getInstance().getConfigDir().resolve("glowclient.properties");
@@ -72,13 +74,42 @@ public final class Config {
             cape = p.getProperty("cape", "").replaceAll("[^a-z_]", "");
             particle = p.getProperty("particle", "").replaceAll("[^a-z_]", "");
             emote = p.getProperty("emote", "").replaceAll("[^a-z_]", "");
+            owned = p.getProperty("owned", "").replaceAll("[^a-z_,]", "");
             for (int i = 0; p.containsKey("waypoint." + i); i++) WAYPOINTS.add(p.getProperty("waypoint." + i));
         } catch (IOException | NumberFormatException e) {
             System.err.println("Glow Client could not load settings: " + e);
         }
     }
 
+    /** Re-reads what the launcher changed while the game was running. */
+    public static void loadCosmetics() {
+        if (!Files.exists(FILE)) return;
+        Properties p = new Properties();
+        try (Reader r = Files.newBufferedReader(FILE)) {
+            p.load(r);
+            cape = p.getProperty("cape", "").replaceAll("[^a-z_]", "");
+            particle = p.getProperty("particle", "").replaceAll("[^a-z_]", "");
+            emote = p.getProperty("emote", "").replaceAll("[^a-z_]", "");
+            owned = p.getProperty("owned", "").replaceAll("[^a-z_,]", "");
+        } catch (IOException e) {
+            System.err.println("Glow Client could not load cosmetics: " + e);
+        }
+    }
+
+    /** Only the launcher unlocks things, so keep its newest list when saving. */
+    private static void keepOwned() {
+        if (!Files.exists(FILE)) return;
+        Properties p = new Properties();
+        try (Reader r = Files.newBufferedReader(FILE)) {
+            p.load(r);
+            owned = p.getProperty("owned", owned).replaceAll("[^a-z_,]", "");
+        } catch (IOException e) {
+            System.err.println("Glow Client could not load cosmetics: " + e);
+        }
+    }
+
     public static void save() {
+        keepOwned();
         Properties p = new Properties();
         MODS.forEach((k, v) -> p.setProperty(k, v.toString()));
         POS.forEach((k, v) -> {
@@ -93,6 +124,7 @@ public final class Config {
         p.setProperty("cape", cape);
         p.setProperty("particle", particle);
         p.setProperty("emote", emote);
+        p.setProperty("owned", owned);
         for (int i = 0; i < WAYPOINTS.size(); i++) p.setProperty("waypoint." + i, WAYPOINTS.get(i));
         try (Writer w = Files.newBufferedWriter(FILE)) {
             p.store(w, "Glow Client");

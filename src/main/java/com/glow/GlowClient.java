@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.option.Perspective;
 import net.minecraft.client.util.InputUtil;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -17,6 +18,14 @@ public class GlowClient implements ClientModInitializer {
     private static KeyBinding menuKey, zoomKey, emoteKey;
     /** Ticks left of the running emote. */
     public static int emoteTicks;
+    private static Perspective before;
+
+    /** Starts the chosen emote and turns the camera around to show it. */
+    public static void playEmote(MinecraftClient mc) {
+        emoteTicks = 80;
+        if (before == null) before = mc.options.getPerspective();
+        mc.options.setPerspective(Perspective.THIRD_PERSON_FRONT);
+    }
     private boolean sprinting, sneaking, brightened;
 
     public static boolean zooming() {
@@ -28,7 +37,7 @@ public class GlowClient implements ClientModInitializer {
         Config.load();
         menuKey = key("Open menu", GLFW.GLFW_KEY_RIGHT_SHIFT);
         zoomKey = key("Zoom", GLFW.GLFW_KEY_C);
-        emoteKey = key("Play emote", GLFW.GLFW_KEY_B);
+        emoteKey = key("Emotes and cosmetics", GLFW.GLFW_KEY_B);
         ClientTickEvents.END_CLIENT_TICK.register(this::tick);
         HudRenderCallback.EVENT.register((ctx, counter) -> Hud.render(ctx));
     }
@@ -38,12 +47,14 @@ public class GlowClient implements ClientModInitializer {
     }
 
     private void cosmetics(MinecraftClient mc) {
-        while (emoteKey.wasPressed()) {
-            if (!Config.emote.isEmpty()) emoteTicks = 80;
-        }
+        while (emoteKey.wasPressed()) mc.setScreen(new CosmeticsScreen());
         boolean walking = mc.options.forwardKey.isPressed() || mc.options.backKey.isPressed()
                 || mc.options.leftKey.isPressed() || mc.options.rightKey.isPressed() || mc.options.jumpKey.isPressed();
         if (emoteTicks > 0) emoteTicks = walking ? 0 : emoteTicks - 1;
+        if (emoteTicks == 0 && before != null) {
+            mc.options.setPerspective(before);
+            before = null;
+        }
 
         // particles are hidden in first person so they don't block the view
         ParticleEffect effect = particle(Config.particle);
