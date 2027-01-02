@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "glowclient",
+  "version": "1.0.0",
+  "name": "Glow Client",
+  "description": "HUD mods, zoom, fullbright, toggle sprint and waypoints.",
+  "environment": "client",
+  "entrypoints": { "client": ["com.glow.GlowClient"] },
+  "mixins": ["glowclient.mixins.json"],
+  "depends": { "minecraft": "1.8.9", "fabricloader": ">=0.14.0" }
+}
