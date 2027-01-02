@@ -1,0 +1,12 @@
+plugins { id 'net.fabricmc.fabric-loom' version '1.20.1' }
+
+version = "${mc}"
+group = 'com.glow'
+
+dependencies {
+    minecraft "com.mojang:minecraft:${mc}"
+    implementation "net.fabricmc:fabric-loader:${loader}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${api}"
+}
+
+tasks.withType(JavaCompile).configureEach { options.release = 25 }
