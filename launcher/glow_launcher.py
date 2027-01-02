@@ -474,7 +474,7 @@ class App:
         for x, w in ((451, 131), (594, 132), (738, 139)):
             self.add((x, 250, x + w, 294), lambda: self.show("store"))
         self.add((1477, 194, 1638, 231), lambda: self.say("More capes are coming."))
-        self.add((1445, 868, 1642, 916), lambda: self.say("No Discord server linked yet."))
+        self.add((1445, 868, 1642, 916), lambda: webbrowser.open("https://discord.gg/dKea8w3mKx"))
         entry = tk.Entry(self.win, bg="#140c2c", fg=FG, insertbackground=FG, relief="flat", highlightthickness=0)
         entry.insert(0, self.cape_query)
         c.create_window(*sc(1447, 261), window=entry, anchor="nw", width=132, height=20)
