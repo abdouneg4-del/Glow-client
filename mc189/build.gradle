@@ -1,0 +1,19 @@
+plugins {
+    id 'fabric-loom' version '1.16.3'
+    id 'legacy-looming' version '1.16.1'
+}
+
+version = '1.8.9'
+group = 'com.glow'
+
+dependencies {
+    minecraft 'com.mojang:minecraft:1.8.9'
+    mappings 'net.legacyfabric:yarn:1.8.9+build.604:v2'
+    modImplementation 'net.fabricmc:fabric-loader:0.20.1'
+}
+
+tasks.withType(JavaCompile).configureEach { options.release = 8 }
+
+tasks.register('cp') {
+    doLast { file('cp.txt').text = sourceSets.main.compileClasspath.files.join('\n') }
+}
