@@ -25,21 +25,36 @@ SERVERS = [("Hypixel", "mc.hypixel.net"), ("DonutSMP", "donutsmp.net"), ("MCC Is
            ("The Mining Dead", "hub.miningdead.com")]
 CAPES = ['Moonlight', 'Void Wings', 'Frost Aura', 'Royal Crown', 'Thunder', 'Angel Wings', 'Galaxy', 'Shadow', 'Neon Lines', 'Fire Aura', 'Ice King', 'Dark Soul', 'Pixel Dream', 'Matrix', 'Space', 'Demon', 'Rage', 'Dark Angel', 'Ember', 'Winter', 'Anime', 'Toxic', 'Glitch', 'Bamboo', 'Red Moon', 'Infinity', 'Ghost', 'Purple Flame']
 CAPE_VERSIONS = ["1.21"] + [f"1.21.{i}" for i in range(1, 9)]
-# Glow Coins are never sold for money: everyone gets these once
-START_COINS = 250
-PRICES = dict.fromkeys(CAPES, 499)
+# Prices are shown in US dollars. Nothing is charged: there is no payment system yet.
+PRICES = dict.fromkeys(CAPES, "4.99")
 PRICES.update(dict.fromkeys(["Galaxy", "Ice King", "Dark Soul", "Space", "Demon", "Dark Angel",
-                             "Anime", "Glitch", "Infinity", "Purple Flame"], 599))
-PRICES["Bamboo"] = 399
-# Glow Store: id -> (name, price in coins)
-PARTICLES = {"purple_flames": 199, "galaxy": 199, "heart": 199, "snow": 199,
-             "end": 199, "fireworks": 299, "magic": 199, "cloud": 199}
-EMOTES = {"dab": 199, "dance": 199, "wave": 199, "sit": 199, "point": 199, "laugh": 199, "pose": 199, "flex": 249}
+                             "Anime", "Glitch", "Infinity", "Purple Flame"], "5.99"))
+PRICES["Bamboo"] = "3.99"
+PARTICLES = dict.fromkeys(["purple_flames", "galaxy", "heart", "snow", "end", "fireworks", "magic", "cloud"], "1.99")
+PARTICLES["fireworks"] = "2.99"
+EMOTES = dict.fromkeys(["dab", "dance", "wave", "sit", "point", "laugh", "pose", "flex"], "1.99")
+EMOTES["flex"] = "2.49"
 _P = ["particle_" + i for i in PARTICLES]
 _E = ["emote_" + i for i in EMOTES]
-PACKS = {"ultimate": (1499, [n.lower().replace(" ", "_") for n in CAPES] + _P + _E),
-         "cosmetic": (999, _P[:4] + _E[:4]), "particles": (799, _P), "emotes": (799, _E),
-         "premium": (1299, _P + _E)}
+PACKS = {"ultimate": ("14.99", [n.lower().replace(" ", "_") for n in CAPES] + _P + _E),
+         "cosmetic": ("9.99", _P[:4] + _E[:4]), "particles": ("7.99", _P), "emotes": ("7.99", _E),
+         "premium": ("12.99", _P + _E)}
+
+
+def price_of(item):
+    """The USD price of a cape, particle, emote or pack, ready to show."""
+    kind, _, key = item.partition("_")
+    if kind == "particle":
+        price = PARTICLES[key]
+    elif kind == "emote":
+        price = EMOTES[key]
+    elif kind == "pack":
+        price = PACKS[key][0]
+    else:
+        price = next(p for n, p in PRICES.items() if n.lower().replace(" ", "_") == item)
+    return "$" + price
+
+
 # where the price and Buy button of each card are on the store picture
 PARTICLE_SPOTS = [(299, 432, 278, 452), (488, 423, 466, 451), (669, 423, 646, 451), (855, 423, 833, 451),
                   (1036, 423, 1017, 451), (1223, 423, 1201, 451), (1410, 423, 1388, 451), (1594, 427, 1573, 451)]
@@ -117,32 +132,6 @@ def write_cosmetics(game_dir, cfg, equip=False):
     save(path, ("\n".join(lines) + "\n").encode("latin-1"))
 
 
-def start_coins(cfg):
-    """Give the starting coins once. Returns True if changed."""
-    if "coins" in cfg:
-        return False
-    cfg.update(coins=START_COINS, owned=[])
-    return True
-
-
-def buy(cfg, item):
-    """Pay for a cape, particle, emote or pack. Returns False if there aren't enough coins."""
-    kind, _, key = item.partition("_")
-    if kind == "particle":
-        price, gets = PARTICLES[key], [item]
-    elif kind == "emote":
-        price, gets = EMOTES[key], [item]
-    elif kind == "pack":
-        return False  # packs are unlocked with reward codes only
-    else:
-        price, gets = next(p for n, p in PRICES.items() if cape_id(n) == item), [item]
-    if cfg["coins"] < price:
-        return False
-    cfg["coins"] -= price
-    cfg["owned"] = cfg["owned"] + [i for i in gets if i not in cfg["owned"]]
-    return True
-
-
 def redeem(cfg, code):
     """Unlock a pack with a reward code. Returns the pack name, or None."""
     code = code.strip().upper()
@@ -151,7 +140,8 @@ def redeem(cfg, code):
     if pack is None or code in cfg.setdefault("codes", []):
         return None
     cfg["codes"].append(code)
-    cfg["owned"] = cfg["owned"] + [i for i in PACKS[pack][1] if i not in cfg["owned"]]
+    owned = cfg.get("owned", [])
+    cfg["owned"] = owned + [i for i in PACKS[pack][1] if i not in owned]
     return pack
 
 
@@ -375,8 +365,7 @@ class App:
 
     def store_page(self):
         c = self.canvas
-        if start_coins(self.cfg):
-            save_config(self.cfg)
+        self.cfg.setdefault("owned", [])
         self.add((168, 255, 308, 299), lambda: self.show("capes"))
         self.add((1474, 189, 1638, 231), lambda: self.say("More is coming."))
         for y in (320, 518, 716):
@@ -394,24 +383,22 @@ class App:
     def store_cards(self):
         c = self.canvas
         c.delete("card")
-        c.create_text(*sc(1100, 277), text=f"{self.cfg['coins']} Glow Coins", fill="#ffd66b",
-                      font=("Segoe UI", 10, "bold"), tags="card")
         self.spots = [s for s in self.spots if not getattr(s[1], "card", False)]
-        items = [("particle_" + k, PARTICLES[k], s, 59, 29) for k, s in zip(PARTICLES, PARTICLE_SPOTS)]
-        items += [("emote_" + k, EMOTES[k], s, 59, 30) for k, s in zip(EMOTES, EMOTE_SPOTS)]
-        items += [("pack_" + k, PACKS[k][0], s, 62, 32) for k, s in zip(PACKS, PACK_SPOTS)]
-        for item, price, (px, py, bx, by), w, h in items:
+        items = [("particle_" + k, s, 59, 29) for k, s in zip(PARTICLES, PARTICLE_SPOTS)]
+        items += [("emote_" + k, s, 59, 30) for k, s in zip(EMOTES, EMOTE_SPOTS)]
+        items += [("pack_" + k, s, 62, 32) for k, s in zip(PACKS, PACK_SPOTS)]
+        for item, (px, py, bx, by), w, h in items:
             kind, _, key = item.partition("_")
             if kind == "pack":
                 owned, on = all(i in self.cfg["owned"] for i in PACKS[key][1]), False
             else:
                 owned, on = item in self.cfg["owned"], self.cfg.get(kind) == key
-            c.create_text(*sc(px, py), text="Owned" if owned else "Code only" if kind == "pack" else f"{price} coins", fill=FG if owned else "#ffd66b",
+            c.create_text(*sc(px, py), text="Owned" if owned else price_of(item), fill=FG if owned else "#ffd66b",
                           font=("Segoe UI", 8, "bold"), tags="card")
-            label = "Got it" if owned and kind == "pack" else "On" if on else "Use" if owned else "Redeem" if kind == "pack" else "Buy"
+            label = "Got it" if owned and kind == "pack" else "On" if on else "Use" if owned else "Buy"
             c.create_rectangle(*sc(bx - 1, by - 1, bx + w + 1, by + h + 1), fill="#c184ff" if on else ACCENT,
                                outline="#a66bff", tags="card")
-            c.create_text(*sc(bx + w / 2, by + h / 2), text=label, fill="white", font=("Segoe UI", 7 if label == "Redeem" else 8, "bold"),
+            c.create_text(*sc(bx + w / 2, by + h / 2), text=label, fill="white", font=("Segoe UI", 8, "bold"),
                           tags="card")
             if self.find and self.find in item.replace("_", " "):
                 c.create_rectangle(*sc(px - 125, py - 72, bx + w + 8, by + h + 6), outline="white", width=2,
@@ -425,23 +412,40 @@ class App:
     def pick(self, item):
         kind, _, key = item.partition("_")
         gets = PACKS[key][1] if kind == "pack" else [item]
-        if kind == "pack":
-            self.redeem_code()
-            return
         if not all(i in self.cfg["owned"] for i in gets):
-            if not buy(self.cfg, item):
-                self.say("Not enough Glow Coins.")
-                return
-            self.cfg[kind] = key
-        else:
-            self.cfg[kind] = "" if self.cfg.get(kind) == key else key
+            self.checkout(item, f"{key.replace('_', ' ').title()} {'Pack' if kind == 'pack' else kind.title()}")
+            return
+        if kind == "pack":
+            return
+        self.cfg[kind] = "" if self.cfg.get(kind) == key else key
         save_config(self.cfg)
         self.apply_cosmetics()
         self.store_cards()
         if kind == "emote" and self.cfg.get("emote"):
             self.say("Press B in game (1.21 to 1.21.8).")
-        elif kind == "particle" and self.cfg.get("particle"):
+        elif self.cfg.get("particle"):
             self.say("Press F5 in game to see it.")
+
+    def checkout(self, item, title):
+        """Shows the price. Takes no payment and no card details."""
+        box = tk.Toplevel(self.win, bg="#150d2e", padx=30, pady=20)
+        box.title("Checkout")
+        box.resizable(False, False)
+        box.transient(self.win)
+        for text, color, font in ((title, "white", ("Segoe UI", 14, "bold")),
+                                  (price_of(item) + " USD", "#c184ff", ("Segoe UI", 20, "bold")),
+                                  ("Purchases aren't available yet.\nYou won't be charged.", FG, ("Segoe UI", 10))):
+            tk.Label(box, text=text, fg=color, bg="#150d2e", font=font).pack(pady=4)
+        buttons = [("Close", box.destroy)]
+        if item.startswith("pack_"):
+            def code():
+                box.destroy()
+                self.redeem_code()
+            buttons.insert(0, ("Redeem a reward code", code))
+        for text, action in buttons:
+            tk.Button(box, text=text, command=action, bg=ACCENT, fg="white", relief="flat",
+                      activebackground="#a66bff", font=("Segoe UI", 10, "bold"), padx=14).pack(fill="x", pady=3)
+        return box
 
     def redeem_code(self):
         code = simpledialog.askstring("Reward code", "Type your reward code:", parent=self.win)
@@ -465,8 +469,7 @@ class App:
 
     def capes_page(self):
         c = self.canvas
-        if start_coins(self.cfg):
-            save_config(self.cfg)
+        self.cfg.setdefault("owned", [])
         self.add((170, 250, 307, 294), lambda: self.say("Skins are coming soon."))
         for x, w in ((451, 131), (594, 132), (738, 139)):
             self.add((x, 250, x + w, 294), lambda: self.show("store"))
@@ -485,8 +488,6 @@ class App:
     def cape_cards(self):
         c = self.canvas
         c.delete("card")
-        c.create_text(*sc(1140, 272), text=f"{self.cfg['coins']} Glow Coins",
-                      fill="#ffd66b", font=("Segoe UI", 10, "bold"), tags="card")
         self.spots = [s for s in self.spots if not getattr(s[1], "card", False)]
         found = [n for n in CAPES if self.cape_query.lower() in n.lower()]
         for i, name in enumerate(found[:32]):
@@ -497,7 +498,7 @@ class App:
                                outline="#c184ff" if worn else "#33215c", tags="card")
             c.create_image(*sc(x + 8, y + 5), image=self.cape_art[name], anchor="nw", tags="card")
             c.create_text(*sc(x + 128, y + 36), text=name, fill="white", font=("Segoe UI", 8, "bold"), tags="card")
-            c.create_text(*sc(x + 128, y + 68), text="Owned" if owned else f"{PRICES[name]} coins", fill=FG if owned else "#ffd66b",
+            c.create_text(*sc(x + 128, y + 68), text="Owned" if owned else price_of(cape_id(name)), fill=FG if owned else "#ffd66b",
                           font=("Segoe UI", 9), tags="card")
             c.create_rectangle(*sc(x + 85, y + 88, x + 171, y + 118), fill="#c184ff" if worn else ACCENT,
                                outline="", tags="card")
@@ -511,11 +512,8 @@ class App:
 
     def wear(self, name):
         if cape_id(name) not in self.cfg["owned"]:
-            if not buy(self.cfg, cape_id(name)):
-                self.say("Not enough Glow Coins.")
-                return
-            save_config(self.cfg)
-            self.cfg["cape"] = ""  # so the new cape is put on below
+            self.checkout(cape_id(name), name + " Cape")
+            return
         cape = "" if self.cfg.get("cape") == cape_id(name) else cape_id(name)
         self.cfg["cape"] = cape
         save_config(self.cfg)
